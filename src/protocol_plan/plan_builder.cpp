@@ -27,6 +27,7 @@ PlanBuildResult RejectMemory(PlanBuildError code, std::size_t required_bytes,
   return PlanBuildResult::Failure(diagnostic);
 }
 
+// 复制显式字节长度，不补终止 NUL；输出描述借用 Arena，不能借用将被释放的 Draft 字符串。
 bool FreezeString(PlanArena& arena, std::string_view source, FrozenString& output) noexcept {
   if (source.empty()) {
     output = FrozenString{};
@@ -41,6 +42,8 @@ bool FreezeString(PlanArena& arena, std::string_view source, FrozenString& outpu
   return true;
 }
 
+// 先取得对齐存储，再逐元素构造；factory 返回失败时逆序析构已完成元素，不回收 Arena 偏移。
+// 成功才 Adopt 整个数组；失败路径的局部嵌套数组和外层 storage 分别承担析构与字节释放。
 template <typename T, typename Factory>
 bool FreezeObjectArray(PlanArena& arena, std::size_t count, PlanMemoryCategory category,
                        Factory&& factory, FrozenArray<T>& output) {
@@ -117,10 +120,14 @@ BudgetedPlanDraft& BudgetedPlanDraft::operator=(BudgetedPlanDraft&& other) noexc
 
 BudgetedPlanDraft::~BudgetedPlanDraft() = default;
 
+// 接管可变材料，先复核内部不变量与资源需求，再准备执行描述，最后构造冻结存储。
+// 正常配置错误应在前级拒绝；这里仍防御内部 Draft 损坏，不把阶段凭证当免检标记。
 PlanBuildResult PlanBuilder::FreezeImpl(detail::PlanDraftData draft) {
   // 1. 先验证草稿并生成执行表，失败时直接交回原诊断。
   const ResourceProfileLimits* limits = GetResourceProfileLimits(draft.resource_profile);
+  // 重算计数和最大尺寸，并与随 Draft 移交的需求比较，防止批准后的材料与统计脱节。
   ResourceRequirements actual_requirements;
+  // Prepared 数组自有临时数据；只有全部消息和 Pipeline 复核成功才进入冻结 Arena。
   ExecutionResourceLayout execution_resource_layout;
   std::vector<detail::PreparedMessageExecutionPlan> message_execution_plans;
   std::vector<detail::PreparedPipelineExecutionPlan> pipeline_execution_plans;
@@ -131,6 +138,7 @@ PlanBuildResult PlanBuilder::FreezeImpl(detail::PlanDraftData draft) {
   }
 
   // 2. 按实际执行表重算布局，与已批准的预算逐项核对。
+  // 上游批准 → Prepared 复算 → Arena 实用三份报告分别核对，不能只信任一个总量。
   const std::size_t effective_plan_memory_limit =
       draft.plan_memory_limit_bytes == 0U
           ? (std::min)(limits->max_plan_memory_bytes, kV01MaxPlanMemoryHardLimit)
@@ -155,6 +163,8 @@ PlanBuildResult PlanBuilder::FreezeImpl(detail::PlanDraftData draft) {
   }
 
   // 3. 在同一块存储中冻结数据，最后核对实际用量再构造 Plan。
+  // 一次取得冻结存储块；Arena 在块内按相同布局分配，不逐描述向堆申请内存。
+  // storage 早于局部 FrozenArray 构造，失败返回先析构数组再释放其底层字节。
   PlanStorageBlock storage =
       PlanStorageBlock::Allocate(exact_estimate.accounted_total_bytes,
                                  draft.test_fail_at_allocation == 1U, draft.test_memory_probe);
@@ -374,6 +384,7 @@ PlanBuildResult PlanBuilder::FreezeImpl(detail::PlanDraftData draft) {
     return Reject(PlanBuildError::ALLOCATION_FAILED);
   }
 
+  // 最后确认实际类别/对齐/分配计数和块尺寸；核对前没有构造或发布 PlanBundle。
   const PlanMemoryReport final_report = arena.Report();
   if (!PlanMemoryReportsEqual(exact_estimate, final_report) ||
       final_report.accounted_total_bytes != storage.Size()) {
@@ -381,6 +392,7 @@ PlanBuildResult PlanBuilder::FreezeImpl(detail::PlanDraftData draft) {
                         final_report.accounted_total_bytes, exact_estimate.accounted_total_bytes,
                         draft.resource_profile);
   }
+  // placement 构造不再分配；数组责任移入 Bundle，owner 同时接管块和 Bundle 地址。
   PlanBundle* plan = new (plan_storage) PlanBundle(
       schema_version, protocol_id, protocol_version, draft.resource_profile, actual_requirements,
       std::move(frozen_framings), std::move(frozen_pipelines), std::move(frozen_messages),
@@ -391,6 +403,7 @@ PlanBuildResult PlanBuilder::FreezeImpl(detail::PlanDraftData draft) {
 }
 
 PlanBuildResult PlanBuilder::Freeze(BudgetedPlanDraft draft) noexcept {
+  // 空凭证失败关闭；消费一次原始材料，内部构造异常由此统一转换为无部分 Plan 的失败。
   try {
     if (draft.draft_ == nullptr) {
       return Reject(PlanBuildError::INTERNAL_ERROR);

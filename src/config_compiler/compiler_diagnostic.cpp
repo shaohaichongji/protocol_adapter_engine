@@ -11,6 +11,7 @@ bool SetDiagnostic(CompileDiagnostic& diagnostic, CompileStage stage, CompileErr
   return false;
 }
 
+// RFC 6901 转义用于定位配置属性；源输入 byte_offset 另以字节记录。
 void AppendJsonPointerToken(std::string_view token, std::string& pointer) {
   pointer.push_back('/');
   for (const char character : token) {

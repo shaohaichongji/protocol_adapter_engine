@@ -31,12 +31,18 @@ cmake --build $consumer --config $cfg --parallel 2 -- /nr:false
 
 ## 接入自己的工程
 
+仓库本次整理后的 MSVC 目标默认将 PAE 头按 UTF-8 解析，不改变宿主执行字符集。宿主自行传入 `/utf-8` 时，给自己的编译目标设置 `PAE_MSVC_SOURCE_CHARSET_SUPPLIED` 为 `ON` 以免冲突。已生成的 0.2.0 候选沿用原 CMake 配置，不具备此次新增的自动传递；使用该包时请显式为宿主指定 UTF-8。
+
 ```cmake
 cmake_minimum_required(VERSION 3.25)
 project(StationProtocol LANGUAGES CXX)
 find_package(PAE 0.2.0 EXACT CONFIG REQUIRED COMPONENTS yaml_frontend)
 add_executable(station main.cpp)
 target_compile_features(station PRIVATE cxx_std_20)
+if(MSVC)
+    set_property(TARGET station PROPERTY PAE_MSVC_SOURCE_CHARSET_SUPPLIED ON)
+    target_compile_options(station PRIVATE /utf-8)
+endif()
 target_link_libraries(station PRIVATE PAE::pae PAE::yaml_frontend)
 if(WIN32 AND PAE_LIBRARY_KIND STREQUAL "SHARED")
     add_custom_command(TARGET station POST_BUILD

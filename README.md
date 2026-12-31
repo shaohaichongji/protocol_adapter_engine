@@ -6,6 +6,8 @@ Qt Lab 是 PAE 的独立离线观察与交互工具，不进入 PAE Core 依赖�
 
 ## 从这里开始
 
+新开发建议先走 [工作台调用链](docs/architecture/README.md)，再按需查 [接口与使用边界](docs/contracts/README.md)。[当前阶段](docs/engineering/post-dec040-roadmap.md)与[整理验证](docs/engineering/pae-repository-cleanup-20261231.md)单列；历史日期或成品名不是当前源码版本。
+
 | 目标 | 入口 |
 | --- | --- |
 | 了解能力和边界 | [01 项目定位与能力边界](docs/guides/01-项目定位与能力边界.md) |
@@ -36,7 +38,7 @@ cmake --build --preset windows-v143-examples-release --target pae_learning_workb
 
 ## 本机交付身份
 
-- 新工程使用 0.2.0 的 `sdk/candidate/{Release,Debug}` 验收。默认 DLL，YAML 为可选静态附加库；不随 Git 分发。未晋升 `current`。
+- 新工程使用 0.2.0 的 `sdk/candidate/{Release,Debug}` 验收。默认 DLL，YAML 为可选静态附加库；不随 Git 分发。未晋升 `current`。该候选先于本轮仓库整理生成，原始清单保留，不代表整理后源码重新出包。
 - 旧 Qt 5.13 Lab 体验继续使用 [adeae30 原包](deliverables/README.md)。`b12ad80`、`7b4205e` 与 `fe1683c` 是历史对照；旧 DLL、旧头和新库不能混用。
 - 只验证本机匿名合成数据及接口行为；不承诺稳定 ABI、Linux、生产可用性或现场设备验收。
 

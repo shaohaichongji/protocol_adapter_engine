@@ -11,6 +11,7 @@ namespace plan = protocol_plan;
 using public_api_internal::IsAsciiMessage;
 
 // 【物理布局 01】长度和偏移来自协议规则；加法和收窄都必须先验证。
+// 物理查询的算术边界用减法/检查加法，避免把溢出的范围错误解释为合法布局。
 bool Fits(ByteRange range, std::size_t size) noexcept {
   return range.offset <= size && range.length <= size - range.offset;
 }
@@ -96,6 +97,7 @@ bool IntegrityWidth(const plan::FrozenIntegrityPlan& integrity, std::size_t& wid
   return false;
 }
 
+// 解析校验存储位置，不计算 SUM8/CRC；可变尾部位置以调用方给定的帧长推导。
 bool ResolveIntegrityStorage(const plan::MessageExecutionPlan& message, std::size_t frame_size,
                              std::optional<ByteRange>& output) noexcept {
   output.reset();
@@ -147,6 +149,7 @@ bool ResolveComputedLengthStorage(const plan::MessageExecutionPlan& message, std
 }  // namespace
 
 // 【物理布局 02】先识别表示方式。文本消息没有固定的二进制字段偏移。
+// 表示种类可查询 Binary/ASCII；后续物理布局仅支持 Binary，不读取帧或重复 Decode。
 MessageRepresentationQueryResult CompiledProtocol::MessageRepresentation(
     std::size_t message_index) const noexcept {
   MessageRepresentationQueryResult result;
@@ -214,6 +217,7 @@ MessagePhysicalQueryResult CompiledProtocol::MessagePhysical(
 }
 
 // 【物理布局 03】变长消息需要以调用方提供的实际帧长解析末尾位置。
+// frame_size 只用于校验合法长度与解析位置，不能替代对实际字节的 Matcher/完整性校验。
 ResolvedMessagePhysicalQueryResult CompiledProtocol::ResolveMessagePhysical(
     std::size_t message_index, std::size_t frame_size) const noexcept {
   ResolvedMessagePhysicalQueryResult result;
@@ -255,6 +259,7 @@ ResolvedMessagePhysicalQueryResult CompiledProtocol::ResolveMessagePhysical(
   return result;
 }
 
+// 普通字段返回范围，位成员将数值掩码按容器字节序映射成物理字节掩码，不伪造整字节所有权。
 FieldPhysicalQueryResult CompiledProtocol::FieldPhysical(std::size_t flat_index) const noexcept {
   FieldPhysicalQueryResult result;
   if (!HasValue()) return result;

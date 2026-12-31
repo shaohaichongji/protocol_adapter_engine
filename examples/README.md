@@ -2,25 +2,29 @@
 
 只允许放置脱敏、人工构造或已确认可分发的协议示例。真实客户协议和现场数据默认禁止进入 Git。
 
-## 阅读入口与职责
+## 先学完整流程，再查专项
 
-- [learning_workbench](learning_workbench/README.md)：C++20 综合入口；加载、绑定、编解码、快照、半包与 Reset。无 Qt、无设备。
+- [learning_workbench](learning_workbench/README.md)：首选 C++20 综合入口；加载、绑定、编解码、快照、半包与 Reset。无 Qt、无设备。
 - [host_endpoint](host_endpoint/README.md)：`PAE::pae` 的同步回调和未消费后缀示例。
 
 - [`getting_started`](getting_started/README.md)：建议第一个运行的最小 installed-SDK consumer；只用公开
   Compiler/Codec API，把手写 Binary 字节 `AA 00 07` Decode 为 `fixed_payload=7`，再从类型化输入
   Encode 回同一独立预期。它不是综合能力或发布验证程序。
-- [`public_api_codec`](public_api_codec/README.md)：当前 Stage 1/1B 推荐的公开消费示例，只 include
+- [`public_api_codec`](public_api_codec/README.md)：完整帧公开消费示例，只 include
   `pae/*` 并链接 `PAE::pae`；先用 metadata 查询动作、逻辑类型、Encode 来源和输出容量，再执行
   Binary Encode/Decode 与 ASCII Encode。
-- [`public_api_framer`](public_api_framer/README.md)：阶段 2A 公开流式消费示例；查询能力并创建
+- [`public_api_framer`](public_api_framer/README.md)：公开流式消费示例；查询能力并创建
   `StreamFramer`，每个同步候选仅调用一次公开 Codec Decode。其 `standalone/` 是 Testing-off 的
   public-only CMake consumer。
-- [`public_api_host`](public_api_host/README.md)：阶段 2B 公开 Host 示例；以同一 endpoint 分别绑定
+- [`public_api_host`](public_api_host/README.md)：公开 Host 示例；以同一 endpoint 分别绑定
   Decode/Encode Pipeline，同一 Encode Handle 在调用期选择两个 Message，并演示分块输入、候选观察、
   成功交付、Reset 后重新 Find。其 callback 输出是借用数据，不是 Transport 发送。
 - [`public_api_compile`](public_api_compile/)：独立 CMake consumer，演示以 `PAE_SOURCE_DIR` 引入源码树，
   只执行配置编译和通用 metadata 查询；它不替代 Codec 示例。
+- [public_api_sdk_consumer](public_api_sdk_consumer/CMakeLists.txt) 与 [yaml_sdk_consumer](yaml_sdk_consumer/CMakeLists.txt)：用于独立消费者检查，不是业务应用模板。
+
+## 内部验证与配置资产
+
 - `ascii_text/`、`ascii_stream_framing/`、`stream_framing/` 和
   `business_embedding/` 是内部能力或消费侧的工程示例，不是推荐给外部消费者的稳定 SDK 接入面。
 - 配置样例集中在 `config/`。先读 [`../include/README.md`](../include/README.md)理解公开边界；
@@ -33,7 +37,7 @@
 - [`business_embedding`](business_embedding/README.md)：默认关闭的最小C++17业务宿主示例，使用两份
   从零合成配置验证类型化RX/TX、配置适应、失败不交付及回调复制生命周期。
 
-该样例只用于当前及后续 Loader/Compiler 和 Plan快照验证：
+以下限制针对上面的合成业务参考，不是通用设备协议承诺：
 
 - 所有`source_ref`均为`SYNTHETIC_FROM_SCRATCH（从零人工设计）`；
 - 标识、长度、常量、字段值、大小端和完整字节布局均不来自客户协议、生产代码或现场报文；

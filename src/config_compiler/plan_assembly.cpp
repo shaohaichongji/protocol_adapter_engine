@@ -13,6 +13,7 @@ using compiler_internal::SetPlanMemoryDiagnostic;
 
 // 4. 只有预算通过的配置才能装配为草稿，冻结成功后才交给调用方。
 PlanDraftAssemblyResult PlanDraftAssembler::Assemble(BudgetedSchemaIr budgeted) {
+  // 消费预算凭证中的自有 IR 和解析引用；这里只组装可变 Draft，不发布执行 Plan。
   if (budgeted.validated_ == nullptr || budgeted.validated_->payload_ == nullptr) {
     return PlanDraftAssemblyResult::Failure(
         CompileDiagnostic{CompileStage::INTERNAL, CompileError::INTERNAL_CONTRACT_VIOLATION, "",
@@ -28,6 +29,7 @@ PlanDraftAssemblyResult PlanDraftAssembler::Assemble(BudgetedSchemaIr budgeted) 
     plan.strategy = framing.strategy;
     plan.frame_length_bytes = framing.frame_length_bytes;
     plan.sync_bytes = framing.sync_bytes;
+    // 编译期构造同步字节的前缀表，Builder 还会复核内容，运行时不再解释配置字符串。
     plan.sync_prefix_table.resize(plan.sync_bytes.size(), 0U);
     for (std::size_t index = 1U, prefix = 0U; index < plan.sync_bytes.size(); ++index) {
       while (prefix != 0U && plan.sync_bytes[index] != plan.sync_bytes[prefix]) {
@@ -79,6 +81,7 @@ PlanDraftAssemblyResult PlanDraftAssembler::Assemble(BudgetedSchemaIr budgeted) 
           output.kind = segment.kind;
           output.literal = std::move(segment.literal);
           output.field_index = segment.field_index;
+          // literal 字节移交到 Draft 后生成前缀表；缺省方向仍保持 nullopt。
           output.prefix_table.resize(output.literal.size(), 0U);
           for (std::size_t index = 1U, prefix = 0U; index < output.literal.size(); ++index) {
             while (prefix != 0U && output.literal[index] != output.literal[prefix]) {
@@ -185,6 +188,7 @@ PlanDraftAssemblyResult PlanDraftAssembler::Assemble(BudgetedSchemaIr budgeted) 
     message_plans.push_back(std::move(message_plan));
   }
 
+  // 拷贝/移动后的材料与需求、批准报告一起封装；BudgetedSchemaIr 在此消费后不可重复使用。
   auto draft = std::make_unique<protocol_plan::detail::PlanDraftData>();
   draft->schema_version = std::move(schema.schema_version);
   draft->protocol_id = std::move(schema.protocol_id);
@@ -201,6 +205,8 @@ PlanDraftAssemblyResult PlanDraftAssembler::Assemble(BudgetedSchemaIr budgeted) 
 }
 
 CompileResult FreezeBudgetedPlanDraft(protocol_plan::BudgetedPlanDraft draft) {
+  // 成功移交完整 owner；Builder 防御诊断在编译边界映射，不再冒充原配置的领域错误。
+  // 分配失败、Plan 预算超限和估算不一致各自保留现有映射，其余是内部构造契约违规。
   protocol_plan::PlanBuildResult frozen = protocol_plan::PlanBuilder::Freeze(std::move(draft));
   if (frozen.Succeeded()) {
     return CompileResult::Success(std::move(frozen).TakePlan());

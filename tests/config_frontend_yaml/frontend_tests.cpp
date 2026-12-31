@@ -4,6 +4,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -21,11 +22,36 @@ void Check(bool condition, const char* name) {
   if (!condition) ++failures;
 }
 
+// C++20 的 u8string() 返回 char8_t 序列；仅把原始 UTF-8 字节用于测试诊断。
+std::string PathUtf8(const std::filesystem::path& path) {
+  const auto bytes = path.u8string();
+  return std::string(bytes.begin(), bytes.end());
+}
+
 std::string Read(const std::string& relative) {
-  // CMake 提供 UTF-8 源码根，在中文工作区也通过平台原生路径读取夹具。
+  // 两段路径都按 UTF-8 读入；打开失败与文件内容为空必须能区分。
+  const auto path = std::filesystem::u8path(PAE_TEST_SOURCE) / std::filesystem::u8path(relative);
+  std::ifstream input(path, std::ios::binary);
+  if (!input) throw std::runtime_error("cannot open YAML test fixture: " + PathUtf8(path));
+  std::string bytes{std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+  if (input.bad()) throw std::runtime_error("cannot read YAML test fixture: " + PathUtf8(path));
+  return bytes;
+}
+
+void FixtureReadCases() {
   const auto root = std::filesystem::u8path(PAE_TEST_SOURCE);
-  std::ifstream input(root / relative, std::ios::binary);
-  return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+  std::cout << "fixture_root_utf8=" << PathUtf8(root) << '\n';
+  Check(root.is_absolute(), "fixture_root_is_absolute");
+  const auto fixture = Read("spikes/yaml_frontend/fixtures/synthetic_crc_slice.pae.yaml");
+  Check(fixture.find("schema_version: \"0.6\"") != std::string::npos,
+        "fixture_read_from_absolute_utf8_root");
+  bool rejected = false;
+  try {
+    Read("tests/config_frontend_yaml/fixtures/__missing_read_probe__.yaml");
+  } catch (const std::runtime_error& error) {
+    rejected = std::string_view(error.what()).find("cannot open YAML test fixture: ") == 0;
+  }
+  Check(rejected, "missing_fixture_read_throws_explicit_error");
 }
 
 void BasicCases() {
@@ -398,9 +424,24 @@ void PublicCases() {
 
 }  // namespace
 
-int main() {
-  BasicCases();
-  PublicCases();
+int main(int argc, char** argv) {
+  try {
+    if (argc == 2 && std::string_view(argv[1]) == "--probe-read-failure") {
+      Read("tests/config_frontend_yaml/fixtures/__missing_read_probe__.yaml");
+      std::cerr << "FAIL missing_fixture_probe_did_not_fail\n";
+      return 1;
+    }
+    if (argc != 1) {
+      std::cerr << "FAIL invalid_test_arguments\n";
+      return 2;
+    }
+    FixtureReadCases();
+    BasicCases();
+    PublicCases();
+  } catch (const std::exception& error) {
+    std::cerr << "FAIL fixture_io: " << error.what() << '\n';
+    return 1;
+  }
   std::cout << "failures=" << failures << '\n';
   return failures == 0 ? 0 : 1;
 }

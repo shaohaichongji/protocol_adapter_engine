@@ -9,6 +9,8 @@ bool AddStringLayout(PlanMemoryLayout& layout, std::string_view value) noexcept 
 }
 }  // namespace
 
+// 按 Prepared 的实际数量、冻结类型和分配顺序复算；与编译器批准报告及最终 Arena 报告核对。
+// Layout 处理 sizeof 乘法/对齐/加法，计费不包含这里的临时 vector/map 或进程 RSS。
 bool EstimatePreparedPlanMemory(
     const detail::PlanDraftData& draft,
     const std::vector<detail::PreparedMessageExecutionPlan>& message_execution_plans,

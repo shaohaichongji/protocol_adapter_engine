@@ -6,12 +6,16 @@
 #include "../config_compiler/config_compiler.h"
 #include "compiled_state_internal.h"
 
+// 公开编译 facade 的实现边界：调用内部编译链，映射诊断，再以共享冻结状态发布 owner。
+// metadata 查询只投影已冻结的 Plan/描述，不重新解析 JSON，也不调用 Codec 或网络。
+// 领域校验、资源估算和 Arena 冻结仍在内部模块；本文件不成为第二套编译器。
 namespace pae {
 namespace {
 
 namespace internal = config_compiler;
 namespace plan = protocol_plan;
 
+// 内外枚举逐项映射；未知阶段/错误失败关闭为内部契约问题，不暴露底层枚举整数。
 CompileStage MapStage(internal::CompileStage stage) noexcept {
   switch (stage) {
     case internal::CompileStage::INPUT_PROFILE:
@@ -100,6 +104,7 @@ CompileError MapError(internal::CompileError error) noexcept {
   return CompileError::INTERNAL_CONTRACT_VIOLATION;
 }
 
+// 内部 UI_DESCRIPTION 名称映射为公开 METADATA；描述存储不是 Qt 或 UI 对象。
 ResourceKind MapResourceKind(internal::ResourceKind kind) noexcept {
   switch (kind) {
     case internal::ResourceKind::NONE:
@@ -122,6 +127,8 @@ ResourceProfile MapResourceProfile(plan::ResourceProfile profile) noexcept {
   return ResourceProfile::DESKTOP;
 }
 
+// 复制自有诊断，保留节点定位、可选字节偏移及预算事实；不是借用内部结果的字符串。
+// 枚举映射 noexcept 不代表整条映射无异常：字符串复制仍可能抛分配异常。
 CompileDiagnostic MapDiagnostic(const internal::CompileDiagnostic& source) {
   CompileDiagnostic output;
   output.stage = MapStage(source.stage);
@@ -140,6 +147,8 @@ CompileDiagnostic MapDiagnostic(const internal::CompileDiagnostic& source) {
 
 const char* LibraryVersion() noexcept { return kPublicApiVersion.data(); }
 
+// facade move-only，移动其 Impl owner；执行对象另有强引用，不借用外部 facade 的地址。
+// metadata string_view 仍按外部 owner 契约使用，不能因某执行对象存活就沿用过期视图。
 CompiledProtocol::CompiledProtocol() noexcept = default;
 
 CompiledProtocol::CompiledProtocol(std::unique_ptr<Impl> impl) noexcept : impl_(std::move(impl)) {}
@@ -150,11 +159,13 @@ CompiledProtocol& CompiledProtocol::operator=(CompiledProtocol&& other) noexcept
 
 CompiledProtocol::~CompiledProtocol() = default;
 
+// 同时要求 Plan 与描述存在；空对象或移走 Impl 的对象不提供有效查询。
 bool CompiledProtocol::HasValue() const noexcept {
   return impl_ != nullptr && impl_->state && impl_->state->Artifacts().Plan() != nullptr &&
          !impl_->state->Artifacts().Description().empty();
 }
 
+// 公开结果的正常构造为成功 owner 或失败诊断；自定义移动会清除源结果的成功标记与诊断。
 CompileResult::CompileResult(CompiledProtocol compiled) noexcept
     : succeeded_(compiled.HasValue()), compiled_(std::move(compiled)) {}
 
@@ -194,6 +205,7 @@ const CompileDiagnostic* CompileResult::Diagnostic() const noexcept {
   return diagnostic_.has_value() ? &*diagnostic_ : nullptr;
 }
 
+// 转移 owner 并使本结果不再成功；与内部 optional 型阶段结果的 Take 行为不可混为一谈。
 CompiledProtocol CompileResult::TakeCompiled() && noexcept {
   succeeded_ = false;
   diagnostic_.reset();
@@ -202,6 +214,12 @@ CompiledProtocol CompileResult::TakeCompiled() && noexcept {
 
 // 【编译入口 01】JSON 与 YAML 前端归一后的 JSON 走相同的检查和预算。
 // 只有 Plan 和描述一起成功时，才把唯一可用的编译结果交给调用者。
+// 同步借用 JSON 输入。实际内部顺序是严格检查/结构 IR → 领域校验 → Plan 预算批准，
+// 随后先构造 metadata → 组装 Budgeted Draft → 冻结 Plan → 核验 Plan/metadata → 完整产物。
+// Plan-only 内部入口省略 metadata 阶段；本公开入口始终走带描述链路。
+// 默认 metadata 上限按 DESKTOP 推导，此处不是按输入配置重新选择该默认值。
+// 内部阶段异常会尝试转换为诊断；下面的诊断复制、facade/共享 state 分配仍可抛异常，
+// 所以此函数与公开声明一样没有 noexcept，不承诺全链永不抛出。
 CompileResult CompileProtocolJson(std::string_view json_bytes, const CompileOptions& options) {
   const std::size_t metadata_limit =
       options.metadata_memory_limit_bytes == kUseDefaultMetadataMemoryLimit
@@ -218,6 +236,7 @@ CompileResult CompileProtocolJson(std::string_view json_bytes, const CompileOpti
     }
     return CompileResult{MapDiagnostic(*diagnostic)};
   }
+  // 仅在成功分支一次性提取；由 Impl/CompiledState 接管，不保留内部结果或原 JSON 的借用。
   auto artifacts = std::move(result).TakeArtifacts();
   auto impl = std::make_unique<CompiledProtocol::Impl>(std::move(artifacts));
   CompiledProtocol compiled(std::move(impl));

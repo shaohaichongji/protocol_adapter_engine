@@ -482,6 +482,8 @@ bool ParseObjectArray(yyjson_val* value, std::string_view pointer, std::vector<I
 
 }  // namespace
 
+// 先检查形状、必需属性及版本，再分派允许能力；版本与编译开关共同控制准入。
+// ASCII 使用独立消息解析分支，不把较新版本机械解释成所有 Binary 能力的并集。
 bool BuildSchemaIr(yyjson_val* root, SchemaIr& output, CompileDiagnostic& diagnostic) {
   if (!yyjson_is_obj(root)) {
     return SetDiagnostic(diagnostic, CompileStage::STRUCTURAL, CompileError::ROOT_MUST_BE_OBJECT,

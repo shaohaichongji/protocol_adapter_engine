@@ -21,7 +21,6 @@ if(PAE_BUILD_LAB)
     set(PAE_ENABLE_SCHEMA_V11_ASCII_STREAM_FRAMING ON)
 endif()
 
-option(PAE_BUILD_JSON_PARSER_SPIKE "Build the disposable JSON parser comparison spike" OFF)
 option(PAE_BUILD_YAML_FRONTEND "Build the optional internal YAML-to-strict-JSON frontend" OFF)
 option(PAE_BUILD_PROTOCOL_LAB_YAML_ENTRY "Enable the optional YAML authoring entry in the repository Qt Lab" OFF)
 option(
@@ -523,10 +522,6 @@ if(PAE_BUILD_LAB_V07_RUN_EVIDENCE_TESTS)
             "PAE_BUILD_LAB_V07_RUN_EVIDENCE_TESTS requires the Loader, Core, and Schema 0.5 compiler slices."
         )
     endif()
-endif()
-
-if(PAE_BUILD_JSON_PARSER_SPIKE)
-    add_subdirectory(spikes/json_parser)
 endif()
 
 if(PAE_BUILD_YAML_FRONTEND)

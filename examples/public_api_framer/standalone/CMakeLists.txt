@@ -6,9 +6,10 @@ if(NOT DEFINED PAE_SOURCE_DIR)
     message(FATAL_ERROR "Set PAE_SOURCE_DIR to the ProtocolAdapterEngine source directory.")
 endif()
 
-set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
-set(PAE_BUILD_TESTING OFF CACHE BOOL "" FORCE)
+# 独立源码示例静态链接，运行时不依赖另一目录中的 DLL；不强制改写宿主缓存。
+set(PAE_BUILD_TESTING OFF)
 set(PAE_BUILD_EXAMPLES OFF)
+set(BUILD_SHARED_LIBS OFF)
 add_subdirectory("${PAE_SOURCE_DIR}" pae-source)
 
 add_executable(pae_public_framer_external_consumer ../main.cpp)

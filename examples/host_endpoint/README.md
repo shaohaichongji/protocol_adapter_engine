@@ -21,16 +21,13 @@
 混合批次可从 `last_codec_failure` 查看最近一次失败。候选数和正常返回的业务回调数
 分别见 `framing.candidates_delivered` 和 `business_callbacks_returned`。
 
-## 构建
-
-在仓库根目录使用公共目标 `PAE::pae`，无需 Qt：
+## 从仓库根运行（C++20，v143）
 
 ```powershell
-cmake -S . -B out/build/windows-msvc-host-endpoint -G "Visual Studio 18 2026" -A x64 `
-  -DPAE_BUILD_EXAMPLES=ON -DPAE_BUILD_LAB=OFF -DPAE_BUILD_TESTING=ON
-cmake --build out/build/windows-msvc-host-endpoint --config Release --target pae_host_endpoint_example
-out/build/windows-msvc-host-endpoint/examples/host_endpoint/Release/pae_host_endpoint_example.exe `
-  examples/config/synthetic_ascii_stream_slice.pae.json
+cmake --preset windows-v143-examples
+cmake --build --preset windows-v143-examples-release --target pae_host_endpoint_example
+& ./build/windows-v143-examples/bin/Release/pae_host_endpoint_example.exe examples/config/synthetic_ascii_stream_slice.pae.json
+$LASTEXITCODE
 ```
 
-`HOST_ENDPOINT_EXAMPLE=PASS`仅证明离线合成宿主调用，不是网络、Linux、Golden、硬件或现场验收。
+应看到 `HOST_ENDPOINT_EXAMPLE=PASS` 并以 0 退出。仅验证本机合成协议，不能推断真实业务、设备或网络结果。

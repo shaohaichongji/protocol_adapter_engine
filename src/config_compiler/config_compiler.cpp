@@ -19,8 +19,10 @@ using namespace compiler_internal;
 
 namespace {
 
+// 保留数字原始 Token，结构解析再做精确整数检查，避免先转浮点丢失大整数信息。
 constexpr yyjson_read_flag kReadFlags = YYJSON_READ_NUMBER_AS_RAW;
 
+// 输入/DOM 审计硬上限，与后续 resource_profile 的不可变 Plan 预算分别执行。
 struct JsonAuditLimits {
   std::size_t max_input_bytes = 4U * 1024U * 1024U;
   std::size_t max_parser_memory_bytes = 64U * 1024U * 1024U;
@@ -74,6 +76,7 @@ std::uint16_t ParseHexQuad(std::string_view input, std::size_t offset) noexcept 
   return result;
 }
 
+// 先限制输入、UTF-8、嵌套和代理对；这是字符串感知预检，不替代 yyjson 完整语法解析。
 bool RunStrictPrecheck(std::string_view input, const JsonAuditLimits& limits,
                        CompileDiagnostic& diagnostic) {
   if (input.empty()) {
@@ -183,6 +186,8 @@ bool AddStringBudget(std::size_t length, const JsonAuditLimits& limits, JsonAudi
   return true;
 }
 
+// 遍历已解析 DOM 检查深度、节点及字符串预算；对象键也计入解码字符串总量。
+// 重复键按解码后的键名拒绝，不能依赖后续属性查询的覆盖或首项行为。
 bool AuditJsonValue(yyjson_val* value, std::size_t depth, std::string& pointer,
                     const JsonAuditLimits& limits, JsonAuditStats& stats,
                     CompileDiagnostic& diagnostic) {
@@ -278,12 +283,15 @@ bool AuditJsonValue(yyjson_val* value, std::size_t depth, std::string& pointer,
 static ResourceBudgetResult CompileJsonToBudgetedSchema(
     std::string_view json_bytes, std::optional<std::size_t> plan_memory_limit) {
   // 1. 先检查输入，再按解析器给出的内存上界申请固定大小的池。
+  // 编排顺序：输入预检 → 有界 DOM/审计 → 自有 IR → 领域凭证 → 预算凭证。
   const JsonAuditLimits limits;
   CompileDiagnostic diagnostic;
   if (!RunStrictPrecheck(json_bytes, limits, diagnostic)) {
     return ResourceBudgetResult::Failure(std::move(diagnostic));
   }
 
+  // parser_pool 先构造、document 后构造，作用域退出先释放 DOM 再释放其解析池。
+  // BuildSchemaIr 已复制字符串/数组，作用域外的领域和预算阶段不借用输入或 DOM。
   SchemaIr schema;
   {
     const std::size_t parser_memory_bytes =

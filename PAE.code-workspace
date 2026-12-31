@@ -16,6 +16,10 @@
       "${workspaceFolder}/src/config_frontend_yaml/public"
     ],
     "files.encoding": "utf8",
+    "files.exclude": {
+      "build": true,
+      "out": true
+    },
     "files.watcherExclude": {
       "**/build/**": true,
       "**/out/**": true,

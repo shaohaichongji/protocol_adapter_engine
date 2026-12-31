@@ -56,6 +56,7 @@ bool IsStableId(std::string_view value) noexcept {
   return true;
 }
 
+// 先检查起点，再用剩余容量比较，避免用 offset + width 做可能溢出的边界判断。
 bool IsRangeWithin(std::size_t offset, std::size_t width, std::size_t capacity) noexcept {
   return width != 0U && offset <= capacity && width <= capacity - offset;
 }
@@ -992,6 +993,7 @@ std::optional<PlanBuildResult> ValidateAndPrepare(
         ++conversion_reference_counts[field.conversion_index];
       }
 
+      // 配置索引/类型已复核，转换为热路径尺寸与输入序号；常量/计算字段没有动态输入序号。
       FieldExecutionPlan field_execution;
       field_execution.offset = offset;
       field_execution.width = width;
@@ -1022,6 +1024,7 @@ std::optional<PlanBuildResult> ValidateAndPrepare(
                                       ? static_cast<std::size_t>(field.bit_offset)
                                       : width * 8U - static_cast<std::size_t>(field.bit_offset) -
                                             static_cast<std::size_t>(field.bit_width);
+        // 满宽单独取全 1，合法满宽布局的 shift 为 0，避免移位 64 位。
         const std::uint64_t low_mask =
             field.bit_width == 64U
                 ? (std::numeric_limits<std::uint64_t>::max)()
@@ -1065,6 +1068,7 @@ std::optional<PlanBuildResult> ValidateAndPrepare(
         }
         field_execution.enum_values_count = field.enum_entries.size();
         field_execution.enum_lookup_count = field.enum_entries.size();
+        // 排序仅针对本字段的 lookup 区间，保留 entry_index 以映射原枚举声明顺序。
         auto lookup_begin = execution.enum_lookup_entries.begin() +
                             static_cast<std::ptrdiff_t>(field_execution.enum_lookup_begin);
         std::sort(lookup_begin, execution.enum_lookup_entries.end(),
@@ -1260,6 +1264,7 @@ std::optional<PlanBuildResult> ValidateAndPrepare(
     }
   }
 
+  // Workspace 按最大单消息需求复用槽，安全计算字节后对照 session 逻辑预算。
   execution_resource_layout.encode_value_index_count =
       execution_resource_layout.max_input_fields_per_message;
   execution_resource_layout.encode_presence_word_count =
@@ -1312,6 +1317,7 @@ std::optional<PlanBuildResult> ValidateAndPrepare(
     detail::PreparedPipelineExecutionPlan execution;
     execution.framing_profile_index = pipeline.framing_profile_index;
     execution.allowed_message_words.assign(allowed_word_count, 0U);
+    // map 使固定长度组按长度有序；组内保留引用顺序，allowed 位图仍按全局消息索引。
     std::map<std::size_t, std::vector<std::size_t>> candidate_groups;
     std::unordered_set<std::size_t> seen_message_indices;
     std::size_t ascii_decode_candidates = 0U;

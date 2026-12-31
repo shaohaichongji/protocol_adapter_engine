@@ -10,7 +10,7 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$Configuration,
 
-    [string]$SourceRoot = (Split-Path -Parent $PSScriptRoot),
+    [string]$SourceRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)),
 
     [string]$Toolchain = "MSVC x64"
 )

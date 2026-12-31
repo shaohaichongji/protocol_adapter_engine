@@ -1,9 +1,9 @@
 add_executable(pae_host_endpoint_example main.cpp)
 target_link_libraries(pae_host_endpoint_example PRIVATE PAE::pae)
 target_compile_features(pae_host_endpoint_example PRIVATE cxx_std_${CMAKE_CXX_STANDARD})
-# 旧 Lab 的 v142 构建树没有 SDK 的统一 UTF-8 选项；中文注释也要按源文件编码读取。
+# 源码和示例文案均使用 UTF-8；与 SDK 的源码字符集选项保持一致。
 if(MSVC AND pae_legacy)
-    target_compile_options(pae_host_endpoint_example PRIVATE /utf-8)
+    target_compile_options(pae_host_endpoint_example PRIVATE /source-charset:utf-8 /execution-charset:utf-8)
 endif()
 
 if(PAE_BUILD_TESTING)

@@ -1,8 +1,8 @@
 # Public HostEndpoint example
 
-本示例是阶段 2B 的最小非 Lab Host 消费者，只 include `pae/compiler.h`、
+本示例是最小非 Lab Host 消费者，只 include `pae/compiler.h`、
 `pae/host_endpoint.h` 并链接 `PAE::pae`。`standalone/CMakeLists.txt` 通过 `PAE_SOURCE_DIR` 引入源码树，
-关闭 Testing，构建 target `pae_public_host_external_consumer`；它不使用 `src/**` 私有头，也不提供
+关闭 Testing，静态链接，构建 target `pae_public_host_external_consumer`；它不使用 `src/**` 私有头，也不提供
 Socket、串口、线程、重试或业务路由。
 
 ## 最短调用链
@@ -21,39 +21,15 @@ callback 抛出异常时，Host 捕获异常并保留真实 `bytes_consumed` 与
 `RESET_REQUIRED`；调用方副作用不会回滚。Encode callback 收到字节只表示本次同步输出交付，示例没有
 Transport，因此不等于数据已通过网络或串口发送。
 
-## 已验证的 standalone 命令
-
-工作目录为当前源码包或仓库根目录，并先记录该可搬移根目录：
+## 从仓库根运行（C++20，v143）
 
 ```powershell
-$PaeSourceRoot = (Resolve-Path .).Path
+cmake --preset windows-v143-examples
+cmake --build --preset windows-v143-examples-release --target pae_public_host_example
+& ./build/windows-v143-examples/bin/Release/pae_public_host_example.exe examples/config/synthetic_ascii_stream_slice.pae.json
+$LASTEXITCODE
 ```
 
-以下命令对应 selector 修正后的
-[`阶段 2B Windows 验证报告`](../../docs/engineering/pae-public-host-stage2b-validation.md)；
-`<CONFIG>` 依次替换为 `Debug`、`Release`：
+应看到 `PUBLIC_HOST_CONSUMER_PASS candidates=1 successes=3 greeting_bytes=8 literal_bytes=6` 并以 0 退出。仅验证本机合成协议，不能推断真实业务、设备或网络结果。
 
-```powershell
-cmake -S examples/public_api_host/standalone `
-  -B out/build/windows-msvc-public-host-stage2b-consumer `
-  -G "Visual Studio 18 2026" -A x64 -T "v142,version=14.29.30133" `
-  "-DPAE_SOURCE_DIR=$PaeSourceRoot"
-
-cmake --build out/build/windows-msvc-public-host-stage2b-consumer `
-  --config <CONFIG> --parallel 4 --target pae_public_host_external_consumer
-
-& .\out\build\windows-msvc-public-host-stage2b-consumer\<CONFIG>\pae_public_host_external_consumer.exe `
-  .\examples\config\synthetic_ascii_stream_slice.pae.json
-```
-
-`main.cpp` 实际只接受上述一个 ASCII stream 配置参数。Debug/Release 新版 consumer 日志均以退出码 0
-输出：
-
-```text
-PUBLIC_HOST_CONSUMER_PASS candidates=1 successes=3 greeting_bytes=8 literal_bytes=6
-```
-
-最终报告另记录 selector 修正后 Host 专项两配置各 56/56、受影响定向 CTest 各 10/10。原 52/52
-只证明创建期固定 Encode Message 的修正前模型，不能作为当前 API 的最终证据。这里引用既有验证，
-不表示本轮重新执行，也不代表独立 SDK/安装包、Lab 迁移、稳定 ABI、Linux、网络、设备、真实协议、
-Golden、硬件、现场、生产或正式性能验证完成。
+旧版独立消费对照见[工程历史索引](../../docs/engineering/history-index-20260927.md)；不是本轮 SDK 或现场验收。

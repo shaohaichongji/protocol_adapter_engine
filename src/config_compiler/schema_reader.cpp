@@ -74,6 +74,7 @@ static bool IsAllowedProperty(std::string_view property,
   return std::find(allowed.begin(), allowed.end(), property) != allowed.end();
 }
 
+// 属性白名单属于结构门禁；多个未知属性取字典序最小者，不依赖对象成员书写顺序。
 bool ValidateObjectProperties(yyjson_val* object, std::string_view pointer,
                               std::initializer_list<std::string_view> allowed,
                               CompileDiagnostic& diagnostic) {
@@ -105,6 +106,7 @@ yyjson_val* RequiredProperty(yyjson_val* object, std::string_view key, std::stri
   return value;
 }
 
+// DOM 字符串只在此借用；按 Unicode 标量限制长度后复制到自有 IR，保留显式字节长度。
 bool ReadString(yyjson_val* value, std::string_view pointer, std::size_t min_length,
                 std::size_t max_length, std::string& output, CompileDiagnostic& diagnostic) {
   if (!yyjson_is_str(value)) {
@@ -150,6 +152,7 @@ bool ReadStableId(yyjson_val* value, std::string_view pointer, std::string& outp
   return true;
 }
 
+// 只接受精确非负整数 Token，连 unsigned -0 也拒绝；逐位累加前检查溢出。
 bool ReadExactUint64(yyjson_val* value, std::string_view pointer, std::uint64_t& output,
                      CompileDiagnostic& diagnostic) {
   if (!yyjson_is_raw(value)) {
@@ -187,6 +190,7 @@ bool ReadExactUint64(yyjson_val* value, std::string_view pointer, std::uint64_t&
   return true;
 }
 
+// 先以无符号幅值解析，单独处理 INT64_MIN；signed -0 归一为 0，不做越界有符号取反。
 bool ReadExactInt64(yyjson_val* value, std::string_view pointer, std::int64_t& output,
                     CompileDiagnostic& diagnostic) {
   if (!yyjson_is_raw(value)) {

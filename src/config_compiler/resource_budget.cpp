@@ -52,6 +52,8 @@ bool AddStringLayout(protocol_plan::PlanMemoryLayout& layout, std::string_view v
          layout.AddArray<char>(value.size(), protocol_plan::PlanMemoryCategory::STRING);
 }
 
+// 根据已验证 IR 和引用，按冻结布局的类别/数量/sizeof/对齐估算不可变 Plan。
+// PlanMemoryLayout 检查乘法、加法与对齐；这里的临时 map/set 不属于冻结 Arena 计费。
 bool EstimateSchemaPlanMemory(const SchemaIr& schema,
                               const std::vector<ResolvedPipelineIr>& resolved_pipelines,
                               std::size_t limit_bytes, protocol_plan::PlanMemoryReport& output) {
@@ -195,6 +197,7 @@ bool EstimateSchemaPlanMemory(const SchemaIr& schema,
                                               PlanMemoryCategory::EXECUTION_DESCRIPTOR)) {
     return false;
   }
+  // Pipeline 允许集合按全包消息数分配位图；固定长度候选按长度分组，其他分支单独计索引。
   const std::size_t allowed_word_count =
       schema.messages.size() / 64U + (schema.messages.size() % 64U == 0U ? 0U : 1U);
   for (const ResolvedPipelineIr& pipeline : resolved_pipelines) {
@@ -242,6 +245,8 @@ ResourceBudgetResult ResourceBudgetValidator::ValidateForTest(ValidatedSchemaIr 
   return ValidateImpl(std::move(validated), plan_memory_limit_bytes);
 }
 
+// 验证凭证不能由公开标记伪造；移动后再用先拒绝，再检查 profile 的计数及尺寸限制。
+// 本阶段批准逻辑 Plan 预算，不承诺临时编译分配、Workspace 或进程 RSS 的总上限。
 ResourceBudgetResult ResourceBudgetValidator::ValidateImpl(
     ValidatedSchemaIr validated, std::optional<std::size_t> test_plan_memory_limit_bytes) {
   CompileDiagnostic diagnostic;
@@ -358,6 +363,7 @@ ResourceBudgetResult ResourceBudgetValidator::ValidateImpl(
       }
     }
   }
+  // 测试可替换 profile 预算，但仍受硬上限约束；先算所需总量，便于失败时报告需求与上限。
   const std::size_t plan_memory_limit =
       (std::min)(test_plan_memory_limit_bytes.value_or(budget->max_plan_memory_bytes),
                  protocol_plan::kV01MaxPlanMemoryHardLimit);

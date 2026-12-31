@@ -1,0 +1,59 @@
+{
+  "version": "aligned-sdk-docs/20261010",
+  "product_source_head": "9680cf90512f053962949cb55467d6af35959088",
+  "note": "Derived documentation; product payload unchanged. Hashes identify preparation inputs, not a verified SDK package.",
+  "files": [
+    {
+      "path": "docs/engineering/json_loader_diagnostic_contract_v0.1.md",
+      "sha256": "97da38787bd6d82199e2792febd51ea191090137415bc6b62118c1743dec84b4"
+    },
+    {
+      "path": "docs/sdk/README.md",
+      "sha256": "4119c25b54586b45b6f6691cf52cde93b225f0715c09fd86ccefb239278a7cee"
+    },
+    {
+      "path": "examples/getting_started/README.binary.md",
+      "sha256": "a9fbb23456e19f1e265c5d513f388963a6d048e396d46c78deb2cb00adfc5372"
+    },
+    {
+      "path": "examples/getting_started/README.md",
+      "sha256": "2259ce484a57b48ddfc37ae15f1ca593042d30ee884db10231d2b84241e87525"
+    },
+    {
+      "path": "examples/public_api_codec/README.md",
+      "sha256": "d83c6811809449af2f49976102ac27c170756e63bb56862e4cef003491d5e4fd"
+    },
+    {
+      "path": "examples/public_api_framer/README.md",
+      "sha256": "04352fcf9636624a4d439a7fbbbac2fc36070a688d3ecf16f849fa316d92c951"
+    },
+    {
+      "path": "examples/public_api_host/README.md",
+      "sha256": "1cc70786180bb38672cf8b576b99f6e91daeb2c6ce69efe55578f691320b6f37"
+    },
+    {
+      "path": "schema/pae_yaml_profile_v0.1.md",
+      "sha256": "fee441c70ec0758c39ca1183df50fe9c1f9d3eb98172e917c95b8d5c36d26c56"
+    },
+    {
+      "path": "schema/pae.schema.json",
+      "sha256": "64d10cbdf658e0e2e04de59d7784435e02cd9681928971f2f22710dbe801f251"
+    },
+    {
+      "path": "schema/protocol_plan_execution_semantics_v0.1.md",
+      "sha256": "70639323f6543e106ff61d38487495976776165e5b5dc88f74e1a5791c658011"
+    },
+    {
+      "path": "schema/README.md",
+      "sha256": "2049c94c85f43d243bc1c3a39f35f0cda1016549e0d9e06ba82b830d56060f90"
+    },
+    {
+      "path": "schema/strict_json_profile_v0.1.md",
+      "sha256": "13d03a5a339de6e6b9cf73104a847e131a00b373158aec62d3dc692c7cb175d4"
+    },
+    {
+      "path": "third_party/README.md",
+      "sha256": "1e72a5a32e1b147cef9c4da2c8041730635ce0537e856b57193f5e8b8db8c1a5"
+    }
+  ]
+}

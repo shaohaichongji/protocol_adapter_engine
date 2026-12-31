@@ -2,9 +2,16 @@
 
 从本文件开始。整包解压后，以本文件所在目录作为体验包根；无需 clone 开发仓库，也不需要查找原机器的 `out/` 或 `deliverables/`。不要只取出 EXE 或某个 SDK 库文件。
 
-本套导航对应固定产品源码 `adeae30d942ba42cc518c244c220730b7e462d2c` 的 Windows x64 本地体验候选，不是正式发布。五个 SDK 是以该源码为基础、另行投影文档的 `experience-sdk-docs/1` 派生包；包级中文导航也属于后续归集材料，不冒充该提交中的原文件。使用前核对根目录 `BUNDLE-IDENTITY.json`、`MANIFEST.txt`、`SHA256SUMS.txt` 和包外 `ZIP.sha256`，再核对所选 SDK 包的 `PROVENANCE.json`、`MANIFEST.txt`、`SHA256SUMS.txt`。产品源码身份与交付文档身份应分别记录。
+本套导航对应固定产品源码 `9680cf90512f053962949cb55467d6af35959088`，包含五个 SDK、配套 static Release Lab 与中文教程。SDK 文档投影身份为 `aligned-sdk-docs/20261010`，顶层导航另记 `aligned-experience-docs/20261010`，不冒充该提交中的原文件。使用前核对根目录 `BUNDLE-IDENTITY.json`、`MANIFEST.txt`、`SHA256SUMS.txt` 和包外 `ZIP.sha256`，再核对所选 SDK 包的 `PROVENANCE.json`、`MANIFEST.txt`、`SHA256SUMS.txt`。验证范围以交回记录为准，产品源码身份与交付文档身份分别记录。
 
 ## 按顺序体验
+
+本派生包另外包含 `getting-started-windows-path/1` 示例补丁：五 SDK 的
+`examples/getting_started/main.cpp` 使用 Windows 宽字符入口及扩展路径读取，
+与固定 9680cf9 的原示例不同；原/新 hash 在各 SDK provenance 和根身份中记录。
+库、DLL、Lab 和配置保持原产品字节，不把该示例补丁当作库的新构建。
+
+第一次阅读协议配置，优先进入 [中文配置教程](tutorials/README.md)：提供带中文说明的完整 JSON、结构关系图、逐字节解释及预期结果。原有 synthetic 配置主要保留作专项验证输入。
 
 1. [01 启动 Lab](01-Lab体验.md)：先用公开合成 JSON 和 YAML 各解析一次完整记录。
 2. [02 接入 SDK](02-SDK接入.md)：需要编写 C++ 宿主时，从 Static Release 的两个最小 consumer 开始。
@@ -27,7 +34,10 @@
     pae-sdk-static-release/
     pae-sdk-shared-debug/
     pae-sdk-shared-release/
+  tutorials/                   六份中文说明与四份固定提交教学代码/配置
   schema/
+    README.md
+    protocol_plan_execution_semantics_v0.1.md
     pae.schema.json
     pae_yaml_profile_v0.1.md
     strict_json_profile_v0.1.md
@@ -36,9 +46,9 @@
   notices/qt-package.md        仓库固定 Qt 快照说明的原文副本，并非许可文本
 ```
 
-五个 SDK 包均应包含本轮约定的受限 YAML 作者源能力；不再把 JSON-only 对照包放进主体验包。Lab 的 `configs/` 至少包含 `synthetic_binary_ui_stage1.pae.json`、`synthetic_ascii_literal_only.pae.json` 与 `synthetic_ascii_literal_only.pae.yaml`。这些都是从零设计的合成输入，不对应真实设备。
+同基线归集必须包含五个 SDK 的受限 YAML 作者源能力；不再把 JSON-only 对照包放进主体验包。Lab 的 `configs/` 至少包含 `synthetic_binary_ui_stage1.pae.json`、`synthetic_ascii_literal_only.pae.json` 与 `synthetic_ascii_literal_only.pae.yaml`。这些都是从零设计的合成输入，不对应真实设备。
 
-顶层只归集首次编写配置所需的 Schema、YAML Profile 和严格 JSON 规则；严格 JSON 文档中的诊断契约链接由上方单份 `docs/engineering/` 文件闭合。完整历史验证报告不纳入总入口。SDK 包内更多规范采用明确标注的交付版投影：规则和限制保留，历史工程报告改为固定源码仓库参考文字，不伪装成包内链接。顶层 Schema 与诊断文档也取自该交付版投影。
+顶层归集 Schema 索引、结构 Schema、执行语义、YAML Profile 和严格 JSON 规则；严格 JSON 文档中的诊断契约链接由上方单份 `docs/engineering/` 文件闭合。完整历史验证报告不纳入总入口。SDK 包内更多规范采用明确标注的交付版投影：规则和限制保留，历史工程报告改为固定源码仓库参考文字，不伪装成包内链接。顶层 Schema 与诊断文档也取自该交付版投影。
 
 ## 使用前提与边界
 

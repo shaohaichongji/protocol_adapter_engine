@@ -7,7 +7,7 @@
 
 int main(int argc, char** argv) {
   if (argc != 2) {
-    std::cerr << "usage: pae_public_compile_example <config.pae.json>\n";
+    std::cerr << "usage: pae_public_compile_consumer <config.pae.json>\n";
     return 2;
   }
   std::ifstream input(argv[1], std::ios::binary);

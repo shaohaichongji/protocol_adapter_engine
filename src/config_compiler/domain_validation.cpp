@@ -226,6 +226,7 @@ bool AddUint64Checked(std::uint64_t value, std::uint64_t& total) noexcept {
   return true;
 }
 
+// 解析本消息字段引用并推导记录长度；变长字段的后继 literal 用于明确文本边界。
 bool ValidateTextAction(TextActionIr& action,
                         const std::unordered_map<std::string, std::size_t>& ids,
                         const std::vector<FieldIr>& fields, std::vector<bool>& referenced,
@@ -389,6 +390,7 @@ bool AdvanceCrLfByte(std::uint8_t& states, std::uint8_t byte) noexcept {
   return true;
 }
 
+// 根据 literal 和字段允许字符集合证明首次 CRLF 只在记录末尾；不执行运行时 Decode。
 bool ProveAsciiCrLfBoundary(const TextActionIr& action, const std::vector<FieldIr>& fields) {
   if (action.segments.empty()) return false;
   const TextSegmentIr& final_segment = action.segments.back();
@@ -429,6 +431,8 @@ bool ProveAsciiCrLfBoundary(const TextActionIr& action, const std::vector<FieldI
   return true;
 }
 
+// 结构解析成功不等于布局可执行：这里解析局部引用、检查范围/所有权及确定字节冲突，
+// 同时累计资源需求；完整通过后才允许包级引用解析与验证凭证发布。
 bool ValidateMessageDomain(MessageIr& message, ResourceRequirements& requirements,
                            CompileDiagnostic& diagnostic) {
   if (message.ascii_text.has_value()) {
@@ -997,6 +1001,8 @@ bool ValidateMessageDomain(MessageIr& message, ResourceRequirements& requirement
     }
   }
 
+  // 只按 Encode 确定的位检查 Matcher：常量成员及 base_value 保留位确定，动态成员不确定。
+  // 这是生成侧冲突检查，不把 base_value 引入 Decode 的业务约束。
   std::vector<std::uint64_t> determined_masks(message.bit_containers.size(), 0U);
   std::vector<std::uint64_t> determined_values(message.bit_containers.size(), 0U);
   std::vector<std::uint64_t> constant_masks(message.bit_containers.size(), 0U);
@@ -1072,6 +1078,8 @@ bool ValidateMessageDomain(MessageIr& message, ResourceRequirements& requirement
     }
   }
 
+  // 所有字段/容器、固定 Matcher 与校验存储共同覆盖 Frame；变长布局在此检查固定头部。
+  // 覆盖不等于允许所有权冲突，重叠写入和校验存储冲突已经在前面分别拒绝。
   struct CoverageSpan {
     std::uint64_t begin = 0U;
     std::uint64_t end = 0U;
@@ -1127,6 +1135,8 @@ bool ValidateMessageDomain(MessageIr& message, ResourceRequirements& requirement
 
 }  // namespace
 
+// 按值接管自有 IR；先校验各消息，再按符号 ID 解析包级引用与 Pipeline 方向/候选关系。
+// 只有全部成功才移动发布 ValidatedSchemaIr，失败不发布部分验证产物。
 DomainValidationResult DomainValidator::Validate(SchemaIr schema) {
   CompileDiagnostic diagnostic;
   std::unordered_map<std::string, std::size_t> framing_index;
@@ -1221,6 +1231,7 @@ DomainValidationResult DomainValidator::Validate(SchemaIr schema) {
                       "pipeline and referenced message direction_id values differ");
         return DomainValidationResult::Failure(std::move(diagnostic));
       }
+      // 此处检查同 Pipeline 内结构 Matcher 的交集，不以完整性或业务字段成功消除歧义。
       for (const std::size_t earlier_message_index : resolved.message_indices) {
         if (FixedMatchersCanIntersect(schema.messages[earlier_message_index],
                                       schema.messages[message->second])) {

@@ -2,6 +2,7 @@
 
 #include "complete_record_codec.h"
 
+// 计数只在插桩目标存在；生产宏不携带计数存储，也不是性能承诺。
 #if defined(PAE_ENABLE_OPERATION_COUNTERS)
 #define PAE_OPERATION_COUNTS_PARAMETER , CodecOperationCounts& counts
 #define PAE_OPERATION_COUNTS_ARGUMENT , counts

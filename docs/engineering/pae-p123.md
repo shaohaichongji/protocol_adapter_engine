@@ -12,6 +12,8 @@
 
 候选目录与本地验证记录忽略入库；干净检出只有源代码和构建规则。没有自动生成或晋升 `sdk/current` 的操作。候选根 `manifest.json` 记录基线提交、工作树状态、源输入摘要，以及两套文件的相对路径、大小和 SHA-256。基线不是包含本次改动的提交，清单也不是数字签名。
 
+本轮收口另见[整理与定向验证](pae-repository-cleanup-20261231.md)。先前验证的候选按其原清单识别，不以整理后 Git HEAD 代替构建身份。新的编译字符集处理只对整理后的源码生效。
+
 ## 工程地图
 
 | 位置 | 用途和边界 |
@@ -72,7 +74,7 @@ pwsh -NoProfile -File ./scripts/export_candidate.ps1 -Publish -RunName sdk-my-ru
 3. [通道回执](../../include/pae/host_endpoint.h) 区分切出的候选、已消费前缀、成功解析次数、业务回调返回及是否需要复位。某批中间一帧失败时，最后一帧可以成功；请同时读 `status`、`codec_status`、`last_codec_failure`。用 [DescribeFailure](../../include/pae/diagnostic.h) 辅助解释，未知位置留空。有消息下标或字段平铺下标时，用产生该回执的同一计划的 Message / Field 查询 ID。
 4. 字段视图由执行对象和调用期输入支撑。回调内即时消费或显式复制选定字段；不能在输入被覆盖或执行对象销毁后再对旧视图做有效性探测。Snapshot 需要拷贝和分配；不保存借用句柄用于跨线程读取。
 
-## 本机软件证据
+## 本机软件证据（P1～P3 功能基线，非整理后复跑）
 
 v142 历史行为基线 Debug、Release 各 39/39；v143 离线测试各 43/43，Release 另有 3 项绑定及头文件定向补验。两套正式 DLL 各由独立消费者构建并运行过工作台；纯 JSON 静态 Release 正常消费且按预期拒绝要求 YAML 的工程。旧 Lab 路线仅验证配置和非 Qt Host 目标，未重建或运行完整 Lab。
 

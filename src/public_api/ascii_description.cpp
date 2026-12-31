@@ -34,6 +34,7 @@ bool ReferencesAsciiField(const plan::TextActionExecutionPlan* action,
   return false;
 }
 
+// 防御性核对冻结 ASCII 模板结构；只读查询不解析业务字段，也不交付 Decode 结果。
 bool ValidAsciiAction(const plan::TextActionExecutionPlan& action,
                       const plan::MessageExecutionPlan& message) noexcept {
   if (action.segments.empty() || action.min_record_length > action.max_record_length ||
@@ -75,6 +76,7 @@ bool ValidAsciiAction(const plan::TextActionExecutionPlan& action,
 }  // namespace
 
 // 【文本描述 02】只返回编译阶段冻结的规则；没有执行实际匹配。
+// ASCII 查询显式区分 owner/索引/表示/方向错误；成功值是模板事实，不是 Frame 匹配证明。
 AsciiActionQueryResult CompiledProtocol::AsciiAction(std::size_t message_index,
                                                      pae::AsciiAction action) const noexcept {
   AsciiActionQueryResult result;
@@ -113,6 +115,7 @@ AsciiActionQueryResult CompiledProtocol::AsciiAction(std::size_t message_index,
   return result;
 }
 
+// literal 借用冻结字节（可含 NUL）；FIELD 则返回局部及全局索引，二者不是同时有效。
 AsciiSegmentQueryResult CompiledProtocol::AsciiSegment(std::size_t message_index,
                                                        pae::AsciiAction action,
                                                        std::size_t ordinal) const noexcept {

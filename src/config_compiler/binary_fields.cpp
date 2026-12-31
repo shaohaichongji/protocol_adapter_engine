@@ -130,6 +130,7 @@ bool ParseBitfieldWire(yyjson_val* value, std::string_view pointer, WireIr& outp
   return true;
 }
 
+// 单字节必须省略 byte_order，以 NOT_APPLICABLE 表示；多字节必须显式声明有效字节序。
 bool ParseBitContainer(yyjson_val* value, std::string_view pointer, BitContainerIr& output,
                        CompileDiagnostic& diagnostic) {
   if (!yyjson_is_obj(value)) {

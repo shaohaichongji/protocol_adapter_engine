@@ -139,6 +139,8 @@ void MarkPresent(std::vector<std::uint64_t>& words, std::size_t ordinal) noexcep
 }  // namespace
 
 // 1. 先核对输入并记录字段位置，检查通过后才写入输出。
+// 建立 input_ordinal -> values 序号映射和存在位图，先拒绝引用/重复/覆盖/缺失等输入。
+// 转换代际的值检查按字段顺序执行；此阶段尚不写输出，不按输入顺序决定 Wire 布局。
 CodecStatus PrepareEncodeInputs(const PlanBundle& plan, const MessageExecutionPlan& message,
                                 std::size_t message_index, const EncodeFieldValue* values,
                                 std::size_t value_count, std::vector<std::size_t>& value_indices,
@@ -378,6 +380,7 @@ bool WriteFields(const MessageExecutionPlan& message, const EncodeFieldValue* va
     return false;
   }
   for (std::size_t index = 0U; index < message.bit_containers.size(); ++index) {
+    // 从显式基础值开始，不读取输出旧内容；成员清位后写入，未覆盖位保留基础值。
     container_values[index] = message.bit_containers[index].base_value;
   }
   for (const FieldExecutionPlan& field : message.fields) {

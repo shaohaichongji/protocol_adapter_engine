@@ -20,6 +20,11 @@ function(pae_configure_api target)
         pae_config_compiler pae_protocol_core_slice pae_protocol_framing
         pae::protocol_plan pae::project_options)
     target_compile_features(${target} PUBLIC cxx_std_${CMAKE_CXX_STANDARD})
+    # 正式和测试目标共用同一组 UTF-8 公开头。只传源码字符集，宿主可显式接管。
+    target_compile_options(
+        ${target} INTERFACE
+            "$<$<AND:$<COMPILE_LANG_AND_ID:CXX,MSVC>,$<NOT:$<BOOL:$<TARGET_PROPERTY:PAE_MSVC_SOURCE_CHARSET_SUPPLIED>>>>:/source-charset:utf-8>"
+    )
     set_target_properties(${target} PROPERTIES
         CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)
     get_target_property(kind ${target} TYPE)

@@ -17,10 +17,10 @@ option(PAE_BUILD_TOOLS "Build the offline protocol conformance tool" OFF)
 option(PAE_BUILD_EXAMPLES "Build public API examples" OFF)
 option(PAE_ENABLE_YAML "Enable the YAML authoring frontend" ON)
 
-# 老实验和 Lab 只在各自的构建树中启用；历史选项不参与正式 SDK 的功能选择。
+# 旧 Lab 和独立的历史验证目标使用隔离构建树；不改变正式 SDK 的配置。
 set(pae_legacy OFF)
 if(PAE_BUILD_LAB OR PAE_BUILD_PROTOCOL_LAB_UI OR PAE_BUILD_PROTOCOL_LAB OR
-   PAE_BUILD_JSON_PARSER_SPIKE OR PAE_LEGACY_EXPERIMENT)
+   PAE_LEGACY_EXPERIMENT)
     set(pae_legacy ON)
     set(CMAKE_CXX_STANDARD 17)
 else()
@@ -28,9 +28,6 @@ else()
     option(BUILD_SHARED_LIBS "Build the public PAE SDK as a dynamic library" ON)
     # 构建树内的演示程序和测试使用同目录 DLL；不修改本机 PATH。
     set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
-    if(MSVC)
-        add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/utf-8>")
-    endif()
 endif()
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -59,7 +56,8 @@ if(MSVC)
         INTERFACE
             /W4
             /permissive-
-            /utf-8
+            /source-charset:utf-8
+            /execution-charset:utf-8
             /Zc:__cplusplus
     )
 else()
@@ -112,6 +110,10 @@ else()
         add_subdirectory(tests/protocol_core)
         add_subdirectory(tests/protocol_framing)
         add_subdirectory(tests/public_api)
+        option(PAE_TEST_JSON_CORPUS "Include additional offline yyjson corpus checks" OFF)
+        if(PAE_TEST_JSON_CORPUS)
+            add_subdirectory(spikes/json_parser)
+        endif()
         if(PAE_ENABLE_YAML)
             add_subdirectory(tests/config_frontend_yaml)
         endif()

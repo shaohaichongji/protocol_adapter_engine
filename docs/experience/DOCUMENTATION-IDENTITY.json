@@ -1,0 +1,87 @@
+{
+  "version": "aligned-experience-docs/20261010",
+  "product_source_head": "9680cf90512f053962949cb55467d6af35959088",
+  "note": "Derived documentation identity. Teaching configs/code equal fixed product; getting_started example_overlay is independently recorded in SDK and BUNDLE provenance. Validation scope is recorded separately.",
+  "files": [
+    {
+      "path": "01-Lab体验.md",
+      "sha256": "14613ce1caa3acc2c4b04fedadea623d8c062f4b797fb1f99098a46d36821581"
+    },
+    {
+      "path": "02-SDK接入.md",
+      "sha256": "bfc6ec549ea97b19b5c5a13c4eaeeb4107b2c880a892d1c1970084786ce7044a"
+    },
+    {
+      "path": "03-配置与边界.md",
+      "sha256": "525d6e0685a4042e9d7d5b2aa6622ddb0d052531247df7867541def2898299d2"
+    },
+    {
+      "path": "README.md",
+      "sha256": "d1353b24dd693a74c8b3172008d5fa2c1c2d6336d5c2a648bfce132d2ba2bbe0"
+    },
+    {
+      "path": "sdk-docs/docs/engineering/json_loader_diagnostic_contract_v0.1.md",
+      "sha256": "97da38787bd6d82199e2792febd51ea191090137415bc6b62118c1743dec84b4"
+    },
+    {
+      "path": "sdk-docs/schema/pae_yaml_profile_v0.1.md",
+      "sha256": "fee441c70ec0758c39ca1183df50fe9c1f9d3eb98172e917c95b8d5c36d26c56"
+    },
+    {
+      "path": "sdk-docs/schema/pae.schema.json",
+      "sha256": "64d10cbdf658e0e2e04de59d7784435e02cd9681928971f2f22710dbe801f251"
+    },
+    {
+      "path": "sdk-docs/schema/protocol_plan_execution_semantics_v0.1.md",
+      "sha256": "70639323f6543e106ff61d38487495976776165e5b5dc88f74e1a5791c658011"
+    },
+    {
+      "path": "sdk-docs/schema/README.md",
+      "sha256": "2049c94c85f43d243bc1c3a39f35f0cda1016549e0d9e06ba82b830d56060f90"
+    },
+    {
+      "path": "sdk-docs/schema/strict_json_profile_v0.1.md",
+      "sha256": "13d03a5a339de6e6b9cf73104a847e131a00b373158aec62d3dc692c7cb175d4"
+    },
+    {
+      "path": "tutorials/01-配置结构与二进制.md",
+      "sha256": "30b52c2baad286dd1da6e404c93a88665ab23e731d32bcb7cb29ca87aab986eb"
+    },
+    {
+      "path": "tutorials/01-最小二进制.pae.json",
+      "sha256": "8705df45b528b34aedd25b6cbd46892fe55f7cf05d5dbc96748f76641e91a353"
+    },
+    {
+      "path": "tutorials/02-文本与流式.md",
+      "sha256": "13c559cb0d503078bd0d31958b4ec4fe9bbff936ae9cc06498d60ad1a00a59fb"
+    },
+    {
+      "path": "tutorials/02-最小文本.pae.json",
+      "sha256": "756d1d170e342e941c97b6d1002fdd0b58a3a567dc483777c55e294980c000da"
+    },
+    {
+      "path": "tutorials/03-构建运行教学程序.md",
+      "sha256": "aa536d467f0f16f38d7d3c5b068b681dd77460309d6f7786b1faaa48043a7bcd"
+    },
+    {
+      "path": "tutorials/04-常用配置字段速查.md",
+      "sha256": "75b0f8b556476075edc3722b7ff32e7ed4080d8eab86e43afc984293ce98c39d"
+    },
+    {
+      "path": "tutorials/05-从协议表到SDK练习.md",
+      "sha256": "52aaa8537be2bd0a171049c5a9b4f33666a0bff37f31d9c4dc5ef02cf0f86f44"
+    },
+    {
+      "path": "tutorials/CMakeLists.txt",
+      "sha256": "c87012dff286af3367b60e1d61be9a2c77ef55e90a123104613f8f42c3084d68"
+    },
+    {
+      "path": "tutorials/README.md",
+      "sha256": "07098259abf4e1e77645082212cd8179ff4829774f61dca0d5943bfa10d9f764"
+    },
+    {
+      "path": "tutorials/verify.cpp",
+      "sha256": "5833cb6dd71e71cb845eb0c0a1d31e6e9f8999e55102f50e3162aa61dc66d497"
+    }
+  ]
+}

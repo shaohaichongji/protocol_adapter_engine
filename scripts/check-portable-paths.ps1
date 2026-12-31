@@ -8,9 +8,36 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$repoRoot = (& git -c core.quotepath=false rev-parse --show-toplevel 2>$null)
-if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($repoRoot)) {
-    throw 'Run this check from a Git worktree.'
+# Git 返回 UTF-8 路径。后台启动的 PowerShell 可能按 936 解码，导致中文根目录
+# 找不到，整仓文件也会被误跳过。只指定 Git 子进程的读取编码，不修改终端设置。
+function Get-GitPaths([string[]]$GitArgs) {
+    $info = [Diagnostics.ProcessStartInfo]::new()
+    $info.FileName = 'git'
+    $info.WorkingDirectory = (Get-Location).ProviderPath
+    $info.UseShellExecute = $false
+    $info.RedirectStandardOutput = $true
+    $info.StandardOutputEncoding = [Text.UTF8Encoding]::new($false, $true)
+    foreach ($argument in (@('-c', 'core.quotepath=false') + $GitArgs)) {
+        $info.ArgumentList.Add($argument)
+    }
+
+    $process = [Diagnostics.Process]::Start($info)
+    try {
+        while ($null -ne ($line = $process.StandardOutput.ReadLine())) {
+            $line
+        }
+        $process.WaitForExit()
+        if ($process.ExitCode -ne 0) {
+            throw "Unable to enumerate Git paths (exit $($process.ExitCode))."
+        }
+    } finally {
+        $process.Dispose()
+    }
+}
+
+$repoRoot = Get-GitPaths @('rev-parse', '--show-toplevel')
+if ([string]::IsNullOrWhiteSpace($repoRoot) -or !(Test-Path -LiteralPath $repoRoot -PathType Container)) {
+    throw 'Run this check from a Git worktree with a readable root.'
 }
 $repoRoot = [IO.Path]::GetFullPath($repoRoot).TrimEnd([IO.Path]::DirectorySeparatorChar)
 $repoPrefix = $repoRoot + [IO.Path]::DirectorySeparatorChar
@@ -60,23 +87,11 @@ function Test-UncPath([string]$Line) {
     return $false
 }
 
-$trackedFiles = @()
 if ($ChangedOnly) {
-    $trackedFiles += @(
-        & git -c core.quotepath=false -c core.safecrlf=false diff --name-only --diff-filter=ACMR --
-    )
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Unable to enumerate modified Git-tracked files.'
-    }
-    $trackedFiles += @(& git -c core.quotepath=false diff --cached --name-only --diff-filter=ACMR --)
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Unable to enumerate staged Git-tracked files.'
-    }
+    $trackedFiles = @(Get-GitPaths @('-c', 'core.safecrlf=false', 'diff', '--name-only', '--diff-filter=ACMR', '--'))
+    $trackedFiles += @(Get-GitPaths @('diff', '--cached', '--name-only', '--diff-filter=ACMR', '--'))
 } else {
-    $trackedFiles = @(& git -c core.quotepath=false ls-files)
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Unable to enumerate Git-tracked files.'
-    }
+    $trackedFiles = @(Get-GitPaths @('ls-files'))
 }
 
 $candidateFiles = [Collections.Generic.List[string]]::new()
@@ -128,6 +143,10 @@ foreach ($relativePath in $files) {
             $hits.Add([pscustomobject]@{ Kind = $kind; Path = $relativePath; Line = $lineNumber })
         }
     }
+}
+
+if (!$ChangedOnly -and $scanned -eq 0) {
+    throw 'No tracked text files were scanned. Check the repository path and encoding.'
 }
 
 foreach ($hit in $hits) {

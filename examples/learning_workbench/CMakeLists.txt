@@ -8,7 +8,7 @@ add_executable(pae_learning_workbench main.cpp)
 target_compile_features(pae_learning_workbench PRIVATE cxx_std_20)
 target_link_libraries(pae_learning_workbench PRIVATE PAE::pae PAE::yaml_frontend)
 if(MSVC)
-    target_compile_options(pae_learning_workbench PRIVATE /utf-8)
+    target_compile_options(pae_learning_workbench PRIVATE /source-charset:utf-8 /execution-charset:utf-8)
 endif()
 
 # 使用实际输出目录，兼容宿主指定的 bin 和多配置生成器。

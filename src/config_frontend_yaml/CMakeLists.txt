@@ -19,7 +19,7 @@ if(NOT pae_legacy)
 endif()
 target_compile_features(pae_yaml_frontend PUBLIC cxx_std_${CMAKE_CXX_STANDARD})
 if(MSVC)
-  target_compile_options(pae_yaml_frontend PRIVATE /utf-8)
+  target_compile_options(pae_yaml_frontend PRIVATE /source-charset:utf-8 /execution-charset:utf-8)
 endif()
 target_include_directories(
   pae_yaml_frontend

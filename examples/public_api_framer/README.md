@@ -1,8 +1,8 @@
 # Public StreamFramer example
 
-本示例是阶段 2A 的最小非 Lab 消费者，只 include `pae/compiler.h`、`pae/stream_framer.h`、
+本示例是最小非 Lab 消费者，只 include `pae/compiler.h`、`pae/stream_framer.h`、
 `pae/codec.h` 并链接 `PAE::pae`。`standalone/CMakeLists.txt` 以 `PAE_SOURCE_DIR` 引入源码树，关闭
-Testing，构建 target `pae_public_framer_external_consumer`；它不使用 `src/**` 私有头。
+Testing，静态链接，构建 target `pae_public_framer_external_consumer`；它不使用 `src/**` 私有头。
 
 ## 最短调用链
 
@@ -18,38 +18,15 @@ Testing，构建 target `pae_public_framer_external_consumer`；它不使用 `sr
 已经交付，但不预读后缀，也不重放当前候选。空 `Push` 与 `Continue` 等价，每次只推进一次内部工作，
 不会刷新、提交或丢弃半帧；需要清空流状态时显式调用 `Reset()`。
 
-## 已验证的 standalone 命令
-
-工作目录为当前源码包或仓库根目录，并先记录该可搬移根目录：
+## 从仓库根运行（C++20，v143）
 
 ```powershell
-$PaeSourceRoot = (Resolve-Path .).Path
+cmake --preset windows-v143-examples
+cmake --build --preset windows-v143-examples-release --target pae_public_framer_example
+& ./build/windows-v143-examples/bin/Release/pae_public_framer_example.exe examples/config/synthetic_stream_framing_slice.pae.json
+$LASTEXITCODE
 ```
 
-以下命令对应
-[`阶段 2A Windows 验证报告`](../../docs/engineering/pae-public-framer-stage2a-validation.md)
-中的独立 public-only consumer；`<CONFIG>` 依次替换为 `Debug`、`Release`：
+应看到 `PUBLIC_FRAMER_CONSUMER_PASS candidates=2 decode_calls=2` 并以 0 退出。仅验证本机合成协议，不能推断真实业务、设备或网络结果。
 
-```powershell
-cmake -S examples/public_api_framer/standalone `
-  -B out/build/windows-msvc-public-framer-stage2a-consumer `
-  -G "Visual Studio 18 2026" -A x64 -T "v142,version=14.29.30133" `
-  "-DPAE_SOURCE_DIR=$PaeSourceRoot"
-
-cmake --build out/build/windows-msvc-public-framer-stage2a-consumer `
-  --config <CONFIG> --target pae_public_framer_external_consumer --parallel 4
-
-& .\out\build\windows-msvc-public-framer-stage2a-consumer\<CONFIG>\pae_public_framer_external_consumer.exe `
-  .\examples\config\synthetic_stream_framing_slice.pae.json
-```
-
-`main.cpp` 实际只接受上述一个 stream 配置参数，使用两个固定 3-byte 输入候选。Debug/Release 的既有
-日志均以退出码 0 输出：
-
-```text
-PUBLIC_FRAMER_CONSUMER_PASS candidates=2 decode_calls=2
-```
-
-报告另记录公开 Framer 专项两配置各 37/37、受影响定向 CTest 各 7/7。这里引用既有验证，不表示本轮
-重新执行，也不代表 Host 2B、独立 SDK/安装包、Lab 迁移、Linux、网络、设备、真实协议、Golden、
-硬件、现场、生产或正式性能验证完成。
+旧版独立消费对照见[工程历史索引](../../docs/engineering/history-index-20260927.md)；不是本轮 SDK 或现场验收。

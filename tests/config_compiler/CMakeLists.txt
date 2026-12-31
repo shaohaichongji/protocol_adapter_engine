@@ -28,6 +28,11 @@ set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 function(pae_expect_capability_compile case_name source_name should_compile)
     set(result_variable "pae_capability_${case_name}_compiled")
     unset(${result_variable} CACHE)
+    # try_compile 创建独立小工程，不继承主目标选项。探针也必须按 UTF-8 读取
+    # 内部头，否则中文系统上可能因误读注释而失败，甚至把反例误判为通过。
+    if(MSVC)
+        string(APPEND CMAKE_CXX_FLAGS " /source-charset:utf-8")
+    endif()
     try_compile(
         ${result_variable}
         "${CMAKE_CURRENT_BINARY_DIR}/compile_contracts/${case_name}"

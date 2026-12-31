@@ -9,11 +9,13 @@ namespace internal = config_compiler;
 namespace plan = protocol_plan;
 
 // 【查询 01】ID 和名称借用冻结描述，查询不访问报文、不改变执行状态。
+// 返回冻结字符串池的借用视图，不分配新文本；owner 移动/替换后按公开契约重新查询。
 std::string_view Resolve(const internal::ProtocolMetadataStorage& metadata,
                          internal::DescriptionStringSpan span) noexcept {
   return metadata.Resolve(span);
 }
 
+// logical 类型可以与原始 Wire 类型不同：有转换的字段对业务呈现 DECIMAL64。
 std::optional<ValueKind> MapValueKind(const plan::FieldExecutionPlan& field) noexcept {
   if (field.conversion_index != static_cast<std::size_t>(-1)) {
     return ValueKind::DECIMAL64;
@@ -59,6 +61,7 @@ bool ContainsMessage(const plan::FrozenArray<std::size_t>& indices,
   return false;
 }
 
+// 读取冻结候选集合与允许集合，不对实际 Frame 做候选选择；方向能力不等于执行成功。
 bool IsDecodeCandidate(const plan::PipelineExecutionPlan& pipeline,
                        std::size_t message_index) noexcept {
   for (const auto& group : pipeline.candidate_groups) {
@@ -80,6 +83,7 @@ bool IsAllowedMessage(const plan::PipelineExecutionPlan& pipeline,
 
 }  // namespace
 
+// 描述里的 id/version 来自 Plan，展示文本来自 metadata；复制结构不复制其字符串内容。
 std::optional<ProtocolDescription> CompiledProtocol::Protocol() const noexcept {
   if (!HasValue()) {
     return std::nullopt;
@@ -119,6 +123,7 @@ std::optional<PipelineDescription> CompiledProtocol::Pipeline(std::size_t index)
                              source.message_indices.size()};
 }
 
+// 关联序号仅是该 Pipeline 的表内位置，需映射到全局 Message 索引后再用于查询/执行。
 std::optional<std::size_t> CompiledProtocol::PipelineMessageIndex(
     std::size_t pipeline_index, std::size_t association_index) const noexcept {
   if (!HasValue()) {
@@ -137,6 +142,7 @@ std::optional<std::size_t> CompiledProtocol::PipelineMessageIndex(
 }
 
 // 【查询 02】同一消息在不同 Pipeline 中的收发权限可能不同。
+// 同时核对关联及允许集合，返回方向能力和字节容量；UPPER_BOUND 不是本次 Encode 长度。
 std::optional<MessageExecutionDescription> CompiledProtocol::PipelineMessageExecution(
     std::size_t pipeline_index, std::size_t message_index) const noexcept {
   if (!HasValue()) return std::nullopt;
@@ -219,6 +225,7 @@ std::size_t CompiledProtocol::FieldCount() const noexcept {
   return HasValue() ? impl_->state->Artifacts().Description().Fields().size() : 0U;
 }
 
+// 全局字段索引经 metadata 的消息区间换算成消息内索引，再与 Plan 字段核对。
 std::optional<FieldDescription> CompiledProtocol::Field(std::size_t flat_index) const noexcept {
   if (!HasValue()) {
     return std::nullopt;
@@ -313,6 +320,7 @@ std::optional<EnumDescription> CompiledProtocol::Enum(std::size_t flat_index) co
   return std::nullopt;
 }
 
+// 计费快照来自 Plan/metadata，另加 facade；不是编译峰值、执行 Workspace 或进程 RSS。
 CompileMemoryReport CompiledProtocol::MemoryReport() const noexcept {
   if (!HasValue()) {
     return {};

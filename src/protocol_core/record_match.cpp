@@ -89,6 +89,7 @@ std::size_t FindFirstAcrossBoundary(
   return kInvalidIndex;
 }
 // 1. 先找同长度的候选组，再检查变长和文本消息，保留多匹配结果。
+// 固定长度分组、有界变长和文本候选汇总为结构匹配；不以完整性或枚举语义消歧。
 MatchOutcome FindPipelineMatch(const PipelineExecutionPlan& pipeline,
                                const protocol_plan::FrozenArray<MessageExecutionPlan>& messages,
                                ByteView input PAE_OPERATION_COUNTS_PARAMETER) noexcept {

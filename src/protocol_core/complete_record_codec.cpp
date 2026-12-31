@@ -1,5 +1,7 @@
 #include "complete_record_codec.h"
 
+// 完整记录热路径：使用冻结索引/掩码执行匹配、准入、写入和复核，不逐帧解释 JSON。
+// Workspace 在调用前准备；本文件不承担流式接收、设备生命周期或业务成功判定。
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -23,6 +25,7 @@ std::atomic<bool> g_corrupt_decimal_field_before_final_review{false};
 }  // namespace
 
 bool internal::SupportsCompleteRecordSchema(std::string_view schema_version) noexcept {
+  // 编译开关同时约束可执行代际；没有启用的描述不能被当作兼容版本静默执行。
   if (schema_version == "0.1" || schema_version == "0.2" || schema_version == "0.3" ||
       schema_version == "0.4") {
     return true;
@@ -55,6 +58,7 @@ internal::StructuralMatchResult internal::MatchCompleteRecordStructure(const Pla
 #if defined(PAE_ENABLE_OPERATION_COUNTERS)
   CodecOperationCounts counts;
 #endif
+  // 与 Decode 复用结构 Matcher，不占用 Workspace、不校验完整性、不交付业务字段。
   const MatchOutcome match = FindPipelineMatch(
       pipelines[pipeline_index], plan.MessageExecutionPlans(), input PAE_OPERATION_COUNTS_ARGUMENT);
   if (match.match_count == 0U) {
@@ -68,6 +72,7 @@ internal::StructuralMatchResult internal::MatchCompleteRecordStructure(const Pla
   return result;
 }
 
+// RAII 只释放自己取得的占用，忙调用不清除他人的标记；它不保护外部 Buffer 的寿命。
 class ExecutionWorkspaceLease final {
  public:
   explicit ExecutionWorkspaceLease(ExecutionWorkspace& workspace) noexcept
@@ -90,6 +95,7 @@ class ExecutionWorkspaceLease final {
   bool acquired_ = false;
 };
 
+// 构造阶段按布局分配工作槽，Plan 仅被借用且必须保持原地址并覆盖 Workspace 寿命。
 ExecutionWorkspace::ExecutionWorkspace(const PlanBundle& plan)
     : plan_scope_(&plan),
       max_values_per_call_(plan.GetExecutionResourceLayout().max_fields_per_message),
@@ -188,6 +194,7 @@ DecodeResult DecodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
     result.status = CodecStatus::OPERATION_NOT_SUPPORTED;
     return result;
   }
+  // 先确定所选 Pipeline 内的唯一结构候选；完整性通过不能挽救零候选或消除歧义。
   const MatchOutcome match =
       FindPipelineMatch(pipeline, messages, input PAE_OPERATION_COUNTS_ARGUMENT);
   if (match.match_count == 0U) {
@@ -202,6 +209,7 @@ DecodeResult DecodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
   result.message_index = match.message_index;
   const MessageExecutionPlan& message = messages[match.message_index];
   if (message.text_decode.has_value()) {
+    // 文本分支先检查容量/别名/字符，再物化借用切片；不走 Binary 整数字段流程。
     result.required_field_count = message.text_decode_field_count;
     if (message.text_decode_field_count > field_slot_capacity) {
       result.status = CodecStatus::OUTPUT_SLOTS_TOO_SMALL;
@@ -252,6 +260,7 @@ DecodeResult DecodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
     return result;
   }
   result.required_field_count = message.fields.size();
+  // Binary 唯一候选后先检查完整输出容量和内存别名，再做长度/完整性/字段语义。
   if (message.fields.size() > field_slot_capacity) {
     result.status = CodecStatus::OUTPUT_SLOTS_TOO_SMALL;
     return result;
@@ -310,6 +319,7 @@ DecodeResult DecodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
   }
 
   bool tainted = false;
+  // 预检转换和未知枚举策略，不发布字段；preserve 保留原值并标记 tainted。
   for (std::size_t field_index = 0U; field_index < message.fields.size(); ++field_index) {
     PAE_INCREMENT_OPERATION_COUNT(field_validation_visits);
     const FieldExecutionPlan& field = message.fields[field_index];
@@ -378,6 +388,7 @@ DecodeResult DecodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
     }
   }
 
+  // 语义预检成功后物化槽；raw 是 Wire 读取/提取值，转换后的 logical 单独保存。
   for (std::size_t field_index = 0U; field_index < message.fields.size(); ++field_index) {
     PAE_INCREMENT_OPERATION_COUNT(field_write_visits);
     const FieldExecutionPlan& field = message.fields[field_index];
@@ -440,6 +451,7 @@ DecodeResult DecodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
 
   result.status = CodecStatus::OK;
   result.field_count = message.fields.size();
+  // 到此才发布有效数量及转换 raw 诊断；前面的失败返回保持 field_count 为 0。
   result.failed_field_index = kInvalidIndex;
   result.tainted = tainted;
   workspace.raw_integer_count_ = converted_field_count;
@@ -505,6 +517,7 @@ EncodeResult EncodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
     result.required_size = 0U;
     return result;
   }
+  // 输入准入先于输出写入；容量、别名以及消息具体的实际长度随后单独检查。
   const CodecStatus value_status =
       PrepareEncodeInputs(plan, message, message_index, values, value_count,
                           workspace.encode_value_indices_, workspace.encode_present_words_,
@@ -601,6 +614,7 @@ EncodeResult EncodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
       }
     }
     std::size_t cursor = 0U;
+    // 文本输出同样先写后复核；失败不回滚字节，仅拒绝交付有效长度。
     for (const auto& segment : message.text_encode->segments) {
       if (segment.kind == protocol_plan::TextSegmentKind::LITERAL) {
         for (const std::uint8_t byte : segment.literal) output.data[cursor++] = byte;
@@ -718,6 +732,7 @@ EncodeResult EncodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
     return result;
   }
 
+  // 从这里开始 Buffer 可被改写；任何后续失败都不能把已有字节当作有效报文。
   // 2. 写完字段后再回填长度和校验值。
   WriteFixedBytes(message, output.data PAE_OPERATION_COUNTS_ARGUMENT);
   if (!WriteFields(message, values, workspace.encode_value_indices_,
@@ -752,6 +767,7 @@ EncodeResult EncodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
     return result;
   }
   if (message.integrity.has_value()) {
+    // 字段/容器及计算长度写完后生成校验，再从最终字节复算；不是来源认证。
     const auto& integrity = *message.integrity;
     ResolvedIntegrity resolved;
     if (!ResolveIntegrity(message, actual_frame_size, resolved)) {
@@ -811,6 +827,7 @@ EncodeResult EncodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
   }
 #endif
 
+  // 最终结构必须唯一且仍是目标消息，字段也须与输入/常量对应；不调用 Decode 绕过复核。
   const ByteView encoded{output.data, actual_frame_size};
   const MatchOutcome final_match =
       FindPipelineMatch(pipeline, messages, encoded PAE_OPERATION_COUNTS_ARGUMENT);
@@ -834,6 +851,7 @@ EncodeResult EncodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
 
   result.status = CodecStatus::OK;
   result.bytes_written = actual_frame_size;
+  // 唯有此成功路径发布完整长度；required_size 单独表示容量需求，不等于交付。
   result.failed_value_index = kInvalidIndex;
   result.failed_field_index = kInvalidIndex;
   return result;
