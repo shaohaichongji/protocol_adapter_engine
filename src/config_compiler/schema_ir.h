@@ -14,14 +14,10 @@ namespace pae::config_compiler {
 
 using protocol_plan::BitNumbering;
 using protocol_plan::ByteOrder;
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
 using protocol_plan::ComputedLengthScope;
-#endif
 using protocol_plan::EncodeSource;
 using protocol_plan::InputKind;
-#if defined(PAE_ENABLE_SCHEMA_V09_STREAM_FRAMING)
 using protocol_plan::FramingStrategy;
-#endif
 using protocol_plan::IntegrityAlgorithm;
 using protocol_plan::MatcherKind;
 using protocol_plan::ResourceProfile;
@@ -29,9 +25,7 @@ using protocol_plan::ResourceRequirements;
 using protocol_plan::UnknownEnumPolicy;
 using protocol_plan::ValueType;
 using protocol_plan::WireCodec;
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
 using protocol_plan::TextSegmentKind;
-#endif
 
 struct ConfigOrigin {
   std::string json_pointer;
@@ -43,7 +37,6 @@ struct FramingProfileIr {
   std::string description;
   std::string source_ref;
   InputKind input_kind = InputKind::COMPLETE_RECORD;
-#if defined(PAE_ENABLE_SCHEMA_V09_STREAM_FRAMING)
   FramingStrategy strategy = FramingStrategy::COMPLETE_RECORD;
   std::uint64_t frame_length_bytes = 0U;
   std::vector<std::uint8_t> sync_bytes;
@@ -52,7 +45,6 @@ struct FramingProfileIr {
   ByteOrder length_field_byte_order = ByteOrder::NOT_APPLICABLE;
   std::uint64_t minimum_frame_length = 0U;
   std::uint64_t maximum_frame_length = 0U;
-#endif
   ConfigOrigin origin;
 };
 
@@ -85,15 +77,12 @@ struct WireIr {
   std::uint64_t bit_width = 0U;
   std::size_t bit_container_index = static_cast<std::size_t>(-1);
   ConfigOrigin origin;
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
   std::uint64_t text_min_length = 0U;
   std::uint64_t text_max_length = 0U;
   std::uint64_t allowed_ascii_low = 0U;
   std::uint64_t allowed_ascii_high = 0U;
-#endif
 };
 
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
 struct TextSegmentIr {
   TextSegmentKind kind = TextSegmentKind::LITERAL;
   std::vector<std::uint8_t> literal;
@@ -113,7 +102,6 @@ struct AsciiTextLayoutIr {
   std::optional<TextActionIr> encode;
   ConfigOrigin origin;
 };
-#endif
 
 struct BitContainerIr {
   std::string id;
@@ -130,11 +118,8 @@ struct IntegrityIr {
   std::uint64_t range_offset = 0U;
   std::uint64_t range_length = 0U;
   std::uint64_t storage_offset = 0U;
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
   bool range_ends_at_payload = false;
   bool storage_at_payload_end = false;
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V06_CRC_COMPILER)
   std::uint8_t crc_width = 0U;
   std::uint32_t crc_polynomial = 0U;
   std::uint32_t crc_initial_value = 0U;
@@ -142,13 +127,11 @@ struct IntegrityIr {
   bool crc_reflect_input = false;
   bool crc_reflect_output = false;
   ByteOrder storage_byte_order = ByteOrder::NOT_APPLICABLE;
-#endif
   ConfigOrigin origin;
   ConfigOrigin range_origin;
   ConfigOrigin storage_origin;
 };
 
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
 struct BoundedPayloadIr {
   std::string payload_field_id;
   std::size_t payload_field_index = static_cast<std::size_t>(-1);
@@ -160,7 +143,6 @@ struct BoundedPayloadIr {
   std::uint64_t max_frame_length = 0U;
   ConfigOrigin origin;
 };
-#endif
 
 struct EncodeIr {
   EncodeSource source = EncodeSource::INPUT;
@@ -169,7 +151,6 @@ struct EncodeIr {
   std::optional<std::int64_t> signed_constant_value;
 };
 
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
 struct ComputedLengthIr {
   ComputedLengthScope scope = ComputedLengthScope::FRAME;
   std::uint64_t range_offset = 0U;
@@ -177,7 +158,6 @@ struct ComputedLengthIr {
   ConfigOrigin origin;
   ConfigOrigin range_origin;
 };
-#endif
 
 struct EnumEntryIr {
   std::string id;
@@ -186,7 +166,6 @@ struct EnumEntryIr {
   ConfigOrigin origin;
 };
 
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
 struct RationalIr {
   std::int64_t numerator = 0;
   std::uint64_t denominator = 1U;
@@ -199,7 +178,6 @@ struct LinearConversionIr {
   protocol_plan::LinearConversionDescriptor derived;
   ConfigOrigin origin;
 };
-#endif
 
 struct FieldIr {
   std::string id;
@@ -209,14 +187,10 @@ struct FieldIr {
   ValueType value_type = ValueType::UINT64;
   WireIr wire;
   EncodeIr encode;
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
   std::optional<ComputedLengthIr> computed_length;
-#endif
   UnknownEnumPolicy unknown_enum_policy = UnknownEnumPolicy::REJECT;
   std::vector<EnumEntryIr> enum_entries;
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
   std::optional<LinearConversionIr> conversion;
-#endif
   ConfigOrigin origin;
 };
 
@@ -227,16 +201,12 @@ struct MessageIr {
   std::string source_ref;
   std::string direction_id;
   std::uint64_t frame_length_bytes = 0U;
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
   std::optional<BoundedPayloadIr> bounded_payload;
-#endif
   std::vector<MatcherClauseIr> matcher_clauses;
   std::vector<BitContainerIr> bit_containers;
   std::optional<IntegrityIr> integrity;
   std::vector<FieldIr> fields;
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
   std::optional<AsciiTextLayoutIr> ascii_text;
-#endif
   ConfigOrigin origin;
 };
 

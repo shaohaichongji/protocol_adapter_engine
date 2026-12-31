@@ -7,6 +7,63 @@
   },
   "configurePresets": [
     {
+      "name": "windows-v143-sdk",
+      "displayName": "PAE C++20 SDK / v143",
+      "generator": "Visual Studio 18 2026",
+      "architecture": "x64",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "toolset": "v143,version=14.44.35207",
+      "cacheVariables": {
+        "BUILD_SHARED_LIBS": "ON",
+        "PAE_BUILD_TESTING": "OFF",
+        "PAE_BUILD_EXAMPLES": "OFF",
+        "PAE_BUILD_TOOLS": "OFF",
+        "PAE_BUILD_LAB": "OFF",
+        "PAE_ENABLE_YAML": "ON"
+      }
+    },
+    {
+      "name": "windows-v143-sdk-tests",
+      "displayName": "PAE C++20 / offline tests",
+      "inherits": "windows-v143-sdk",
+      "cacheVariables": {
+        "BUILD_SHARED_LIBS": "OFF",
+        "PAE_BUILD_TESTING": "ON",
+        "PAE_BUILD_TOOLS": "ON"
+      }
+    },
+    {
+      "name": "windows-v143-examples",
+      "displayName": "PAE C++20 / public SDK examples",
+      "inherits": "windows-v143-sdk",
+      "cacheVariables": {
+        "PAE_BUILD_EXAMPLES": "ON"
+      }
+    },
+    {
+      "name": "windows-v142-legacy-lab",
+      "displayName": "Legacy Lab / v142 / Qt 5.13",
+      "generator": "Visual Studio 18 2026",
+      "architecture": "x64",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "toolset": "v142,version=14.29.30133",
+      "cacheVariables": {
+        "PAE_BUILD_LAB": "ON",
+        "PAE_BUILD_TESTING": "OFF",
+        "BUILD_SHARED_LIBS": "OFF"
+      }
+    },
+    {
       "name": "windows-msvc-spike",
       "displayName": "Windows MSVC JSON parser spike",
       "generator": "Visual Studio 18 2026",
@@ -39,7 +96,8 @@
         "BUILD_TESTING": "ON",
         "PAE_BUILD_TESTING": "ON",
         "PAE_BUILD_JSON_PARSER_SPIKE": "OFF",
-        "PAE_BUILD_LOADER_SCHEMA_IR_SLICE": "ON"
+        "PAE_BUILD_LOADER_SCHEMA_IR_SLICE": "ON",
+        "PAE_LEGACY_EXPERIMENT": "ON"
       }
     },
     {
@@ -58,7 +116,8 @@
         "PAE_BUILD_TESTING": "ON",
         "PAE_BUILD_JSON_PARSER_SPIKE": "OFF",
         "PAE_BUILD_LOADER_SCHEMA_IR_SLICE": "OFF",
-        "PAE_BUILD_COMPLETE_RECORD_CODEC_SLICE": "ON"
+        "PAE_BUILD_COMPLETE_RECORD_CODEC_SLICE": "ON",
+        "PAE_LEGACY_EXPERIMENT": "ON"
       }
     },
     {
@@ -83,8 +142,8 @@
     },
     {
       "name": "windows-msvc-pae-lab",
-      "displayName": "Windows MSVC PAE and Qt Lab (recommended)",
-      "description": "Explicit current PAE plus Qt Lab development combination; uses v142 14.29.30133 and vendored Qt 5.13.",
+      "displayName": "Windows MSVC PAE and Qt Lab (legacy)",
+      "description": "Legacy PAE plus Qt Lab development combination; uses v142 14.29.30133 and vendored Qt 5.13.",
       "generator": "Visual Studio 18 2026",
       "architecture": "x64",
       "toolset": "v142,version=14.29.30133",
@@ -136,7 +195,8 @@
         "BUILD_TESTING": "ON",
         "PAE_BUILD_TESTING": "ON",
         "PAE_BUILD_JSON_PARSER_SPIKE": "OFF",
-        "PAE_BUILD_PUBLIC_API_STAGE1": "ON"
+        "PAE_BUILD_PUBLIC_API_STAGE1": "ON",
+        "PAE_LEGACY_EXPERIMENT": "ON"
       }
     },
     {
@@ -196,6 +256,78 @@
   ],
   "buildPresets": [
     {
+      "name": "windows-v143-sdk-release",
+      "configurePreset": "windows-v143-sdk",
+      "configuration": "Release",
+      "jobs": 2,
+      "nativeToolOptions": [
+        "/nr:false"
+      ]
+    },
+    {
+      "name": "windows-v143-sdk-debug",
+      "configurePreset": "windows-v143-sdk",
+      "configuration": "Debug",
+      "jobs": 2,
+      "nativeToolOptions": [
+        "/nr:false"
+      ]
+    },
+    {
+      "name": "windows-v143-sdk-tests-release",
+      "configurePreset": "windows-v143-sdk-tests",
+      "configuration": "Release",
+      "jobs": 2,
+      "nativeToolOptions": [
+        "/nr:false"
+      ]
+    },
+    {
+      "name": "windows-v143-sdk-tests-debug",
+      "configurePreset": "windows-v143-sdk-tests",
+      "configuration": "Debug",
+      "jobs": 2,
+      "nativeToolOptions": [
+        "/nr:false"
+      ]
+    },
+    {
+      "name": "windows-v143-examples-release",
+      "configurePreset": "windows-v143-examples",
+      "configuration": "Release",
+      "jobs": 2,
+      "nativeToolOptions": [
+        "/nr:false"
+      ]
+    },
+    {
+      "name": "windows-v143-examples-debug",
+      "configurePreset": "windows-v143-examples",
+      "configuration": "Debug",
+      "jobs": 2,
+      "nativeToolOptions": [
+        "/nr:false"
+      ]
+    },
+    {
+      "name": "windows-v142-legacy-lab-release",
+      "configurePreset": "windows-v142-legacy-lab",
+      "configuration": "Release",
+      "jobs": 2,
+      "nativeToolOptions": [
+        "/nr:false"
+      ]
+    },
+    {
+      "name": "windows-v142-legacy-lab-debug",
+      "configurePreset": "windows-v142-legacy-lab",
+      "configuration": "Debug",
+      "jobs": 2,
+      "nativeToolOptions": [
+        "/nr:false"
+      ]
+    },
+    {
       "name": "windows-msvc-spike-release",
       "configurePreset": "windows-msvc-spike",
       "configuration": "Release"
@@ -250,6 +382,30 @@
     }
   ],
   "testPresets": [
+    {
+      "name": "windows-v143-sdk-tests-release",
+      "configurePreset": "windows-v143-sdk-tests",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error",
+        "timeout": 180
+      }
+    },
+    {
+      "name": "windows-v143-sdk-tests-debug",
+      "configurePreset": "windows-v143-sdk-tests",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error",
+        "timeout": 180
+      }
+    },
     {
       "name": "windows-msvc-spike-release",
       "configurePreset": "windows-msvc-spike",

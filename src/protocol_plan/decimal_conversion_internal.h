@@ -1,6 +1,5 @@
 #pragma once
 
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
 
 #include <cstdint>
 
@@ -28,5 +27,3 @@ bool LinearConversionEqual(const LinearConversionDescriptor& left,
                            const LinearConversionDescriptor& right) noexcept;
 
 }  // namespace pae::protocol_plan::detail
-
-#endif

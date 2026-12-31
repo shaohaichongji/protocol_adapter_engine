@@ -13,12 +13,12 @@
 | 05 | [架构与代码阅读](05-架构与代码阅读.md) | PAE/Lab 维护者 | 从公开面定位实现、示例和 UI 投影 |
 | 06 | [构建测试与问题定位](06-构建测试与问题定位.md) | 构建、测试、排错人员 | 选择正确入口并记录证据边界 |
 
-第一次体验建议读 01 → 02 → 04；只做 C++ 集成可读 01 → 03 → 04；维护源码建议读 01 → 05 → 06。当前本地初版统一使用 `b12ad80` 同基线 SDK/Lab，JSON 是规范编译输入，YAML 是可选作者源；版本身份与本地路径见 [交付入口](../../deliverables/README.md)。
+首次上手 0.2.0：01 → [综合学习案例](../../examples/learning_workbench/README.md) → 03 → 04。维护源码读 05 → [新版工程说明](../engineering/pae-p123.md)。旧 Lab 单独看 02。
 
 ## 三种工作对象
 
-- **本机已归集产品**：`deliverables/sdk/b12ad80/`、`deliverables/lab/b12ad80/`，适合当前体验；产物被 Git 忽略，不随 clone 自动获得。
-- **SDK 候选**：先读 03，再读具体包内 `PAE-SDK-README.md`；包内说明优先于通用指南。
+- **旧版 Lab**：`deliverables/sdk/adeae30-experience/`。`b12ad80` 仅供历史对照，见 [交付入口](../../deliverables/README.md)。
+- **SDK 候选**：先读 03，再读具体包内 `docs/sdk/README.md`；包内说明优先于通用指南。
 - **开发树**：先读 05/06，再按根 `CMakePresets.json` 和当前源码工作。
 
 ## 专项人工清单

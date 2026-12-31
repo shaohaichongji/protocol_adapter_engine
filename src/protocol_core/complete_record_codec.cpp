@@ -5,1249 +5,20 @@
 #include <cstdint>
 #include <limits>
 
-#include "decimal_conversion_internal.h"
+#include "record_bytes_internal.h"
+#include "record_fields_internal.h"
+#include "record_integrity_internal.h"
+#include "record_match_internal.h"
 
 namespace pae::protocol_core {
+using namespace codec_internal;
 namespace {
-
-using protocol_plan::ByteOrder;
-using protocol_plan::CandidateGroupExecutionPlan;
-using protocol_plan::EncodeSource;
-using protocol_plan::FieldExecutionPlan;
-using protocol_plan::FrozenIntegrityPlan;
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
-using protocol_plan::ComputedLengthScope;
-using protocol_plan::FrozenComputedLengthPlan;
-#endif
-using protocol_plan::MessageExecutionPlan;
-using protocol_plan::PipelineExecutionPlan;
-using protocol_plan::PlanBundle;
-using protocol_plan::UnknownEnumPolicy;
-using protocol_plan::ValueType;
-using protocol_plan::WireCodec;
-
-struct AddressRange {
-  std::uintptr_t begin = 0U;
-  std::uintptr_t end = 0U;
-};
-
-struct MatchOutcome {
-  std::size_t match_count = 0U;
-  std::size_t message_index = kInvalidIndex;
-};
-
-constexpr std::size_t kPresenceWordBits = 64U;
-
 #if defined(PAE_ENABLE_OPERATION_COUNTERS)
 std::atomic<bool> g_corrupt_integrity_storage_before_final_review{false};
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
 std::atomic<bool> g_corrupt_ascii_before_final_review{false};
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
 std::atomic<bool> g_corrupt_computed_length_before_final_review{false};
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
 std::atomic<bool> g_corrupt_decimal_field_before_final_review{false};
-std::atomic<bool> g_fail_next_decimal_conversion{false};
-std::atomic<bool> g_fail_next_decimal_final_review{false};
 #endif
-#endif
-
-std::size_t PresenceWordCount(std::size_t bit_count) noexcept {
-  return bit_count / kPresenceWordBits + (bit_count % kPresenceWordBits == 0U ? 0U : 1U);
-}
-
-#if defined(PAE_ENABLE_OPERATION_COUNTERS)
-#define PAE_OPERATION_COUNTS_PARAMETER , CodecOperationCounts& counts
-#define PAE_OPERATION_COUNTS_ARGUMENT , counts
-#define PAE_INCREMENT_OPERATION_COUNT(member) (++counts.member)
-#else
-#define PAE_OPERATION_COUNTS_PARAMETER
-#define PAE_OPERATION_COUNTS_ARGUMENT
-#define PAE_INCREMENT_OPERATION_COUNT(member) ((void)0)
-#endif
-
-bool GetAddressRange(const void* data, std::size_t size, AddressRange& range) noexcept {
-  if (size == 0U) {
-    range = AddressRange{};
-    return true;
-  }
-  if (data == nullptr) {
-    return false;
-  }
-  const auto begin = reinterpret_cast<std::uintptr_t>(data);
-  if (size > std::numeric_limits<std::uintptr_t>::max() - begin) {
-    return false;
-  }
-  range.begin = begin;
-  range.end = begin + size;
-  return true;
-}
-
-bool GetArrayAddressRange(const void* data, std::size_t count, std::size_t element_size,
-                          AddressRange& range) noexcept {
-  if (element_size != 0U && count > std::numeric_limits<std::size_t>::max() / element_size) {
-    return false;
-  }
-  return GetAddressRange(data, count * element_size, range);
-}
-
-bool RangesOverlap(const AddressRange& left, const AddressRange& right) noexcept {
-  if (left.begin == left.end || right.begin == right.end) {
-    return false;
-  }
-  return left.begin < right.end && right.begin < left.end;
-}
-
-bool FitsUnsignedWidth(std::uint64_t value, std::size_t byte_width) noexcept {
-  if (byte_width == 0U || byte_width > 8U) {
-    return false;
-  }
-  if (byte_width == 8U) {
-    return true;
-  }
-  const auto bit_count = static_cast<unsigned>(byte_width * 8U);
-  return value < (std::uint64_t{1U} << bit_count);
-}
-
-bool FitsUnsignedBits(std::uint64_t value, std::size_t bit_width) noexcept {
-  return bit_width == 64U || (bit_width != 0U && bit_width < 64U &&
-                              value < (std::uint64_t{1U} << static_cast<unsigned>(bit_width)));
-}
-
-bool FitsSignedWidth(std::int64_t value, std::size_t byte_width) noexcept {
-  if (byte_width == 0U || byte_width > 8U) {
-    return false;
-  }
-  if (byte_width == 8U) {
-    return true;
-  }
-  const unsigned magnitude_bits = static_cast<unsigned>(byte_width * 8U - 1U);
-  const std::int64_t minimum = -static_cast<std::int64_t>(std::uint64_t{1U} << magnitude_bits);
-  const std::int64_t maximum =
-      static_cast<std::int64_t>((std::uint64_t{1U} << magnitude_bits) - 1U);
-  return value >= minimum && value <= maximum;
-}
-
-bool InterpretSigned(std::uint64_t raw, std::size_t byte_width, std::int64_t& value) noexcept {
-  if (byte_width == 0U || byte_width > 8U) {
-    return false;
-  }
-  const unsigned bits = static_cast<unsigned>(byte_width * 8U);
-  const std::uint64_t sign = std::uint64_t{1U} << (bits - 1U);
-  if ((raw & sign) == 0U) {
-    value = static_cast<std::int64_t>(raw);
-    return true;
-  }
-  const std::uint64_t mask =
-      bits == 64U ? (std::numeric_limits<std::uint64_t>::max)() : (std::uint64_t{1U} << bits) - 1U;
-  const std::uint64_t magnitude = ((~raw) & mask) + 1U;
-  if (magnitude == (std::uint64_t{1U} << 63U)) {
-    value = (std::numeric_limits<std::int64_t>::min)();
-  } else {
-    value = -static_cast<std::int64_t>(magnitude);
-  }
-  return true;
-}
-
-std::uint64_t ExtractBitfield(std::uint64_t container, const FieldExecutionPlan& field) noexcept {
-  return (container & field.bit_mask) >> field.bit_shift;
-}
-
-bool IsIntegerByteOrderValid(ByteOrder order, std::size_t byte_width) noexcept {
-  if (byte_width == 1U) {
-    return order == ByteOrder::NOT_APPLICABLE || order == ByteOrder::BIG ||
-           order == ByteOrder::LITTLE;
-  }
-  return order == ByteOrder::BIG || order == ByteOrder::LITTLE;
-}
-
-bool LoadUnsigned(const std::uint8_t* data, std::size_t byte_width, ByteOrder order,
-                  std::uint64_t& value) noexcept {
-  if (data == nullptr || byte_width == 0U || byte_width > 8U ||
-      !IsIntegerByteOrderValid(order, byte_width)) {
-    return false;
-  }
-  value = 0U;
-  if (byte_width == 1U || order == ByteOrder::BIG) {
-    for (std::size_t index = 0U; index < byte_width; ++index) {
-      value = (value << 8U) | data[index];
-    }
-    return true;
-  }
-  for (std::size_t index = 0U; index < byte_width; ++index) {
-    const auto shift = static_cast<unsigned>(index * 8U);
-    value |= std::uint64_t{data[index]} << shift;
-  }
-  return true;
-}
-
-bool StoreUnsigned(std::uint64_t value, std::uint8_t* data, std::size_t byte_width,
-                   ByteOrder order) noexcept {
-  if (data == nullptr || !IsIntegerByteOrderValid(order, byte_width) ||
-      !FitsUnsignedWidth(value, byte_width)) {
-    return false;
-  }
-  for (std::size_t index = 0U; index < byte_width; ++index) {
-    const std::size_t source_index = order == ByteOrder::BIG ? byte_width - 1U - index : index;
-    const auto shift = static_cast<unsigned>(source_index * 8U);
-    data[index] = static_cast<std::uint8_t>((value >> shift) & 0xFFU);
-  }
-  return true;
-}
-
-const CandidateGroupExecutionPlan* FindCandidateGroup(const PipelineExecutionPlan& pipeline,
-                                                      std::size_t frame_size
-                                                          PAE_OPERATION_COUNTS_PARAMETER) noexcept {
-  std::size_t first = 0U;
-  std::size_t last = pipeline.candidate_groups.size();
-  while (first < last) {
-    PAE_INCREMENT_OPERATION_COUNT(candidate_group_search_steps);
-    const std::size_t middle = first + (last - first) / 2U;
-    if (pipeline.candidate_groups[middle].frame_size < frame_size) {
-      first = middle + 1U;
-    } else {
-      last = middle;
-    }
-  }
-  if (first == pipeline.candidate_groups.size() ||
-      pipeline.candidate_groups[first].frame_size != frame_size) {
-    return nullptr;
-  }
-  return &pipeline.candidate_groups[first];
-}
-
-bool MessageMatches(const MessageExecutionPlan& message,
-                    ByteView input PAE_OPERATION_COUNTS_PARAMETER) noexcept {
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
-  if (message.bounded_payload.has_value()) {
-    if (input.size < message.bounded_payload->min_frame_length ||
-        input.size > message.bounded_payload->max_frame_length) {
-      return false;
-    }
-  } else
-#endif
-      if (input.size != message.frame_size) {
-    return false;
-  }
-  for (const auto& fixed_byte : message.fixed_bytes) {
-    PAE_INCREMENT_OPERATION_COUNT(matcher_bytes_compared);
-    if (input.data[fixed_byte.offset] != fixed_byte.value) {
-      return false;
-    }
-  }
-  return true;
-}
-
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
-enum class TextWalkStatus {
-  MATCH,
-  NO_MATCH,
-  INVALID_CHARACTER,
-  INVALID_PLAN,
-};
-
-bool IsAllowedAscii(const FieldExecutionPlan& field, std::uint8_t character) noexcept {
-  if (character > 0x7FU) return false;
-  const std::uint64_t word = character < 64U ? field.allowed_ascii_low : field.allowed_ascii_high;
-  return (word & (std::uint64_t{1U} << (character % 64U))) != 0U;
-}
-
-std::size_t FindTextLiteral(ByteView input, std::size_t begin, std::size_t maximum_field_length,
-                            const protocol_plan::TextSegmentExecutionPlan& literal) noexcept {
-  if (literal.literal.empty() || literal.prefix_table.size() != literal.literal.size() ||
-      begin > input.size) {
-    return kInvalidIndex;
-  }
-  std::size_t scan_end = input.size;
-  if (maximum_field_length <= input.size - begin &&
-      literal.literal.size() <= input.size - begin - maximum_field_length) {
-    scan_end = begin + maximum_field_length + literal.literal.size();
-  }
-  std::size_t prefix = 0U;
-  for (std::size_t index = begin; index < scan_end; ++index) {
-    while (prefix != 0U && input.data[index] != literal.literal[prefix]) {
-      prefix = literal.prefix_table[prefix - 1U];
-    }
-    if (input.data[index] == literal.literal[prefix]) ++prefix;
-    if (prefix == literal.literal.size()) return index + 1U - prefix;
-  }
-  return kInvalidIndex;
-}
-
-template <typename Visitor>
-TextWalkStatus WalkTextAction(const protocol_plan::TextActionExecutionPlan& action,
-                              const MessageExecutionPlan& message, ByteView input,
-                              bool validate_characters, Visitor&& visitor) noexcept {
-  if (input.size < action.min_record_length || input.size > action.max_record_length ||
-      action.segments.empty()) {
-    return TextWalkStatus::NO_MATCH;
-  }
-  std::size_t cursor = 0U;
-  for (std::size_t segment_index = 0U; segment_index < action.segments.size(); ++segment_index) {
-    const auto& segment = action.segments[segment_index];
-    if (segment.kind == protocol_plan::TextSegmentKind::LITERAL) {
-      if (segment.literal.empty() || segment.literal.size() > input.size - cursor) {
-        return TextWalkStatus::NO_MATCH;
-      }
-      for (std::size_t index = 0U; index < segment.literal.size(); ++index) {
-        if (input.data[cursor + index] != segment.literal[index]) return TextWalkStatus::NO_MATCH;
-      }
-      cursor += segment.literal.size();
-      continue;
-    }
-    if (segment.kind != protocol_plan::TextSegmentKind::FIELD ||
-        segment.field_index >= message.fields.size()) {
-      return TextWalkStatus::INVALID_PLAN;
-    }
-    const FieldExecutionPlan& field = message.fields[segment.field_index];
-    std::size_t length = 0U;
-    if (field.text_min_length == field.text_max_length) {
-      length = field.text_min_length;
-      if (length > input.size - cursor) return TextWalkStatus::NO_MATCH;
-    } else if (segment_index + 1U == action.segments.size()) {
-      length = input.size - cursor;
-    } else {
-      const auto& terminator = action.segments[segment_index + 1U];
-      if (terminator.kind != protocol_plan::TextSegmentKind::LITERAL) {
-        return TextWalkStatus::INVALID_PLAN;
-      }
-      const std::size_t found = FindTextLiteral(input, cursor, field.text_max_length, terminator);
-      if (found == kInvalidIndex) return TextWalkStatus::NO_MATCH;
-      length = found - cursor;
-    }
-    if (length < field.text_min_length || length > field.text_max_length) {
-      return TextWalkStatus::NO_MATCH;
-    }
-    if (validate_characters) {
-      for (std::size_t index = 0U; index < length; ++index) {
-        if (!IsAllowedAscii(field, input.data[cursor + index])) {
-          return TextWalkStatus::INVALID_CHARACTER;
-        }
-      }
-    }
-    if (!visitor(segment.field_index, cursor, length)) return TextWalkStatus::INVALID_PLAN;
-    cursor += length;
-  }
-  return cursor == input.size ? TextWalkStatus::MATCH : TextWalkStatus::NO_MATCH;
-}
-
-bool TextMessageMatches(const MessageExecutionPlan& message, ByteView input) noexcept {
-  if (!message.text_decode.has_value()) return false;
-  return WalkTextAction(*message.text_decode, message, input, false,
-                        [](std::size_t, std::size_t, std::size_t) { return true; }) ==
-         TextWalkStatus::MATCH;
-}
-
-std::size_t FindFirstAcrossBoundary(
-    ByteView value, const protocol_plan::TextSegmentExecutionPlan& literal) noexcept {
-  const std::size_t total = value.size + literal.literal.size();
-  std::size_t prefix = 0U;
-  for (std::size_t index = 0U; index < total; ++index) {
-    const std::uint8_t byte =
-        index < value.size ? value.data[index] : literal.literal[index - value.size];
-    while (prefix != 0U && byte != literal.literal[prefix]) {
-      prefix = literal.prefix_table[prefix - 1U];
-    }
-    if (byte == literal.literal[prefix]) ++prefix;
-    if (prefix == literal.literal.size()) return index + 1U - prefix;
-  }
-  return kInvalidIndex;
-}
-#endif
-
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
-bool ResolvePayloadLength(const MessageExecutionPlan& message, std::size_t frame_size,
-                          std::size_t& payload_length) noexcept {
-  if (!message.bounded_payload.has_value()) {
-    payload_length = 0U;
-    return frame_size == message.frame_size;
-  }
-  const auto& bounded = *message.bounded_payload;
-  if (bounded.header_length > frame_size ||
-      bounded.trailer_length > frame_size - bounded.header_length) {
-    return false;
-  }
-  payload_length = frame_size - static_cast<std::size_t>(bounded.header_length) -
-                   static_cast<std::size_t>(bounded.trailer_length);
-  return payload_length >= bounded.min_payload_length &&
-         payload_length <= bounded.max_payload_length && frame_size >= bounded.min_frame_length &&
-         frame_size <= bounded.max_frame_length;
-}
-#endif
-
-struct ResolvedIntegrity {
-  std::size_t range_offset = 0U;
-  std::size_t range_length = 0U;
-  std::size_t storage_offset = 0U;
-  std::size_t storage_width = 0U;
-};
-
-bool ResolveIntegrity(const MessageExecutionPlan& message, std::size_t frame_size,
-                      ResolvedIntegrity& resolved) noexcept {
-  if (!message.integrity.has_value()) return true;
-  const auto& integrity = *message.integrity;
-  resolved.range_offset = static_cast<std::size_t>(integrity.range_offset);
-  resolved.range_length = static_cast<std::size_t>(integrity.range_length);
-  resolved.storage_offset = static_cast<std::size_t>(integrity.storage_offset);
-  resolved.storage_width = 1U;
-#if defined(PAE_ENABLE_SCHEMA_V06_CRC_COMPILER)
-  if (integrity.algorithm == protocol_plan::IntegrityAlgorithm::CRC) {
-    resolved.storage_width = static_cast<std::size_t>(integrity.crc_width / 8U);
-  }
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
-  if (message.bounded_payload.has_value()) {
-    std::size_t payload_length = 0U;
-    if (!ResolvePayloadLength(message, frame_size, payload_length) ||
-        !integrity.storage_at_payload_end) {
-      return false;
-    }
-    const std::size_t payload_end =
-        static_cast<std::size_t>(message.bounded_payload->header_length) + payload_length;
-    resolved.storage_offset = payload_end;
-    if (integrity.range_ends_at_payload) {
-      if (resolved.range_offset > payload_end) return false;
-      resolved.range_length = payload_end - resolved.range_offset;
-    }
-  } else if (integrity.range_ends_at_payload || integrity.storage_at_payload_end) {
-    return false;
-  }
-#endif
-  return resolved.range_offset <= frame_size &&
-         resolved.range_length <= frame_size - resolved.range_offset &&
-         resolved.storage_offset <= frame_size &&
-         resolved.storage_width <= frame_size - resolved.storage_offset &&
-         !(resolved.storage_offset < resolved.range_offset + resolved.range_length &&
-           resolved.range_offset < resolved.storage_offset + resolved.storage_width);
-}
-
-bool IntegrityDescriptorValid(const MessageExecutionPlan& message) noexcept {
-  if (!message.integrity.has_value()) {
-    return true;
-  }
-  const auto& integrity = *message.integrity;
-  std::size_t storage_width = 1U;
-  bool algorithm_valid = integrity.algorithm == protocol_plan::IntegrityAlgorithm::SUM8;
-#if defined(PAE_ENABLE_SCHEMA_V06_CRC_COMPILER)
-  if (integrity.algorithm == protocol_plan::IntegrityAlgorithm::CRC) {
-    storage_width = static_cast<std::size_t>(integrity.crc_width / 8U);
-    const std::uint32_t width_mask = integrity.crc_width == 16U ? 0xFFFFU : 0xFFFFFFFFU;
-    algorithm_valid = (integrity.crc_width == 16U || integrity.crc_width == 32U) &&
-                      integrity.crc_polynomial != 0U && (integrity.crc_polynomial & 1U) != 0U &&
-                      (integrity.crc_polynomial & ~width_mask) == 0U &&
-                      (integrity.crc_initial_value & ~width_mask) == 0U &&
-                      (integrity.crc_xor_output & ~width_mask) == 0U &&
-                      (integrity.storage_byte_order == ByteOrder::BIG ||
-                       integrity.storage_byte_order == ByteOrder::LITTLE);
-  }
-#endif
-  ResolvedIntegrity resolved;
-  return algorithm_valid && ResolveIntegrity(message, message.frame_size, resolved) &&
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
-         (message.bounded_payload.has_value() || resolved.range_length != 0U) &&
-#else
-         resolved.range_length != 0U &&
-#endif
-         resolved.storage_width == storage_width;
-}
-
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
-bool ComputedLengthDescriptorValid(const MessageExecutionPlan& message) noexcept {
-  if (!message.computed_length.has_value()) {
-    for (const FieldExecutionPlan& field : message.fields) {
-      if (field.encode_source == EncodeSource::COMPUTED) return false;
-    }
-    return true;
-  }
-  const FrozenComputedLengthPlan& computed = *message.computed_length;
-  if (computed.field_index >= message.fields.size()) return false;
-  const FieldExecutionPlan& field = message.fields[computed.field_index];
-  const bool width_valid =
-      computed.storage_width == 1U || computed.storage_width == 2U || computed.storage_width == 4U;
-  const bool order_valid =
-      computed.storage_width == 1U
-          ? computed.byte_order == ByteOrder::NOT_APPLICABLE
-          : (computed.byte_order == ByteOrder::BIG || computed.byte_order == ByteOrder::LITTLE);
-  const bool frame_scope = computed.scope == ComputedLengthScope::FRAME;
-  const bool region_scope = computed.scope == ComputedLengthScope::REGION;
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
-  const bool payload_scope = computed.scope == ComputedLengthScope::PAYLOAD;
-  const std::size_t storage_limit =
-      message.bounded_payload.has_value()
-          ? static_cast<std::size_t>(message.bounded_payload->header_length)
-          : message.frame_size;
-  const std::size_t expected =
-      payload_scope && message.bounded_payload.has_value()
-          ? static_cast<std::size_t>(message.bounded_payload->max_payload_length)
-          : (frame_scope ? message.frame_size : computed.range_length);
-#else
-  const bool payload_scope = false;
-  const std::size_t storage_limit = message.frame_size;
-  const std::size_t expected = frame_scope ? message.frame_size : computed.range_length;
-#endif
-  return width_valid && order_valid && computed.storage_offset <= storage_limit &&
-         computed.storage_width <= storage_limit - computed.storage_offset &&
-         (frame_scope || region_scope || payload_scope) &&
-         (!frame_scope || (computed.range_offset == 0U && computed.range_length == 0U)) &&
-         (!region_scope ||
-          (computed.range_length != 0U && computed.range_offset <= message.frame_size &&
-           computed.range_length <= message.frame_size - computed.range_offset)) &&
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
-         (!payload_scope || (message.bounded_payload.has_value() && computed.range_offset == 0U &&
-                             computed.range_length == 0U)) &&
-#endif
-         computed.expected_value == expected &&
-         FitsUnsignedWidth(expected, computed.storage_width) &&
-         field.value_type == ValueType::UINT64 && field.encode_source == EncodeSource::COMPUTED &&
-         field.offset == computed.storage_offset && field.width == computed.storage_width &&
-         field.byte_order == computed.byte_order && !field.has_constant &&
-         field.bit_container_index == kInvalidIndex;
-}
-
-bool ComputedLengthMatches(const MessageExecutionPlan& message, const std::uint8_t* data,
-                           std::size_t frame_size,
-                           std::uint64_t& actual PAE_OPERATION_COUNTS_PARAMETER) noexcept {
-  if (!message.computed_length.has_value()) return true;
-  const FrozenComputedLengthPlan& computed = *message.computed_length;
-  PAE_INCREMENT_OPERATION_COUNT(computed_length_fields_verified);
-  std::size_t expected = computed.expected_value;
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
-  if (message.bounded_payload.has_value()) {
-    std::size_t payload_length = 0U;
-    if (!ResolvePayloadLength(message, frame_size, payload_length)) return false;
-    if (computed.scope == ComputedLengthScope::FRAME) expected = frame_size;
-    if (computed.scope == ComputedLengthScope::PAYLOAD) expected = payload_length;
-  }
-#else
-  static_cast<void>(frame_size);
-#endif
-  return LoadUnsigned(data + computed.storage_offset, computed.storage_width, computed.byte_order,
-                      actual) &&
-         actual == expected;
-}
-#endif
-
-std::uint8_t Sum8(const std::uint8_t* data, std::size_t offset, std::size_t length,
-                  bool review PAE_OPERATION_COUNTS_PARAMETER) noexcept {
-  std::uint8_t sum = 0U;
-  for (std::size_t index = 0U; index < length; ++index) {
-#if defined(PAE_ENABLE_OPERATION_COUNTERS)
-    if (review) {
-      ++counts.integrity_bytes_verified;
-    } else {
-      ++counts.integrity_bytes_accumulated;
-    }
-#else
-    static_cast<void>(review);
-#endif
-    sum = static_cast<std::uint8_t>(sum + data[offset + index]);
-  }
-  return sum;
-}
-
-#if defined(PAE_ENABLE_SCHEMA_V06_CRC_COMPILER)
-std::uint32_t ReverseLowBits(std::uint32_t value, std::uint8_t width) noexcept {
-  std::uint32_t reversed = 0U;
-  for (std::uint8_t index = 0U; index < width; ++index) {
-    reversed = static_cast<std::uint32_t>((reversed << 1U) | (value & 1U));
-    value >>= 1U;
-  }
-  return reversed;
-}
-
-std::uint32_t Crc(const FrozenIntegrityPlan& integrity, const std::uint8_t* data,
-                  std::size_t range_offset, std::size_t range_length,
-                  bool review PAE_OPERATION_COUNTS_PARAMETER) noexcept {
-  const std::uint32_t mask = integrity.crc_width == 16U ? 0xFFFFU : 0xFFFFFFFFU;
-  const std::uint32_t top_bit = std::uint32_t{1U} << (integrity.crc_width - 1U);
-  std::uint32_t value = integrity.crc_initial_value;
-  for (std::size_t index = 0U; index < range_length; ++index) {
-#if defined(PAE_ENABLE_OPERATION_COUNTERS)
-    if (review) {
-      ++counts.integrity_bytes_verified;
-    } else {
-      ++counts.integrity_bytes_accumulated;
-    }
-#else
-    static_cast<void>(review);
-#endif
-    std::uint32_t input = data[range_offset + index];
-    if (integrity.crc_reflect_input) {
-      input = ReverseLowBits(input, 8U);
-    }
-    value ^= input << (integrity.crc_width - 8U);
-    for (std::uint8_t bit = 0U; bit < 8U; ++bit) {
-      const bool high = (value & top_bit) != 0U;
-      value = static_cast<std::uint32_t>((value << 1U) & mask);
-      if (high) {
-        value ^= integrity.crc_polynomial;
-      }
-    }
-  }
-  if (integrity.crc_reflect_output) {
-    value = ReverseLowBits(value, integrity.crc_width);
-  }
-  return static_cast<std::uint32_t>((value ^ integrity.crc_xor_output) & mask);
-}
-#endif
-
-bool IntegrityMatches(const MessageExecutionPlan& message, const std::uint8_t* data,
-                      std::size_t frame_size PAE_OPERATION_COUNTS_PARAMETER) noexcept {
-  if (!IntegrityDescriptorValid(message)) {
-    return false;
-  }
-  if (!message.integrity.has_value()) {
-    return true;
-  }
-  const auto& integrity = *message.integrity;
-  ResolvedIntegrity resolved;
-  if (!ResolveIntegrity(message, frame_size, resolved)) return false;
-  if (integrity.algorithm == protocol_plan::IntegrityAlgorithm::SUM8) {
-    return Sum8(data, resolved.range_offset, resolved.range_length,
-                true PAE_OPERATION_COUNTS_ARGUMENT) == data[resolved.storage_offset];
-  }
-#if defined(PAE_ENABLE_SCHEMA_V06_CRC_COMPILER)
-  std::uint64_t stored = 0U;
-  return LoadUnsigned(data + resolved.storage_offset, resolved.storage_width,
-                      integrity.storage_byte_order, stored) &&
-         Crc(integrity, data, resolved.range_offset, resolved.range_length,
-             true PAE_OPERATION_COUNTS_ARGUMENT) == stored;
-#else
-  return false;
-#endif
-}
-
-MatchOutcome FindPipelineMatch(const PipelineExecutionPlan& pipeline,
-                               const protocol_plan::FrozenArray<MessageExecutionPlan>& messages,
-                               ByteView input PAE_OPERATION_COUNTS_PARAMETER) noexcept {
-  MatchOutcome outcome;
-  const CandidateGroupExecutionPlan* group =
-      FindCandidateGroup(pipeline, input.size PAE_OPERATION_COUNTS_ARGUMENT);
-  if (group == nullptr) {
-    // Schema 0.8 bounded messages are indexed separately because they cover a size interval.
-  } else {
-    for (const std::size_t message_index : group->message_indices) {
-      PAE_INCREMENT_OPERATION_COUNT(candidate_messages_examined);
-      if (!MessageMatches(messages[message_index], input PAE_OPERATION_COUNTS_ARGUMENT)) {
-        continue;
-      }
-      ++outcome.match_count;
-      if (outcome.match_count == 1U) outcome.message_index = message_index;
-    }
-  }
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
-  for (const std::size_t message_index : pipeline.variable_message_indices) {
-    PAE_INCREMENT_OPERATION_COUNT(candidate_messages_examined);
-    if (!MessageMatches(messages[message_index], input PAE_OPERATION_COUNTS_ARGUMENT)) {
-      continue;
-    }
-    ++outcome.match_count;
-    if (outcome.match_count == 1U) {
-      outcome.message_index = message_index;
-    }
-  }
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
-  for (const std::size_t message_index : pipeline.text_message_indices) {
-    PAE_INCREMENT_OPERATION_COUNT(candidate_messages_examined);
-    if (!TextMessageMatches(messages[message_index], input)) continue;
-    ++outcome.match_count;
-    if (outcome.match_count == 1U) outcome.message_index = message_index;
-  }
-#endif
-  return outcome;
-}
-
-bool MessageIsAllowed(const PipelineExecutionPlan& pipeline, std::size_t message_index) noexcept {
-  const std::size_t word_index = message_index / kPresenceWordBits;
-  const auto mask = std::uint64_t{1U} << (message_index % kPresenceWordBits);
-  return (pipeline.allowed_message_words[word_index] & mask) != 0U;
-}
-
-std::size_t FindEnumEntry(const MessageExecutionPlan& message, const FieldExecutionPlan& field,
-                          std::uint64_t raw_value PAE_OPERATION_COUNTS_PARAMETER) noexcept {
-  std::size_t first = field.enum_lookup_begin;
-  std::size_t last = field.enum_lookup_begin + field.enum_lookup_count;
-  while (first < last) {
-    PAE_INCREMENT_OPERATION_COUNT(enum_search_steps);
-    const std::size_t middle = first + (last - first) / 2U;
-    const auto& entry = message.enum_lookup_entries[middle];
-    if (entry.raw_value < raw_value) {
-      first = middle + 1U;
-    } else {
-      last = middle;
-    }
-  }
-  const std::size_t end = field.enum_lookup_begin + field.enum_lookup_count;
-  if (first == end || message.enum_lookup_entries[first].raw_value != raw_value) {
-    return kInvalidIndex;
-  }
-  return message.enum_lookup_entries[first].entry_index;
-}
-
-LogicalValueKind GetLogicalValueKind(ValueType value_type) noexcept {
-  switch (value_type) {
-    case ValueType::UINT64:
-      return LogicalValueKind::UINT64;
-    case ValueType::INT64:
-      return LogicalValueKind::INT64;
-    case ValueType::BYTES:
-      return LogicalValueKind::BYTES;
-    case ValueType::ENUM:
-      return LogicalValueKind::ENUM;
-    case ValueType::BOOL:
-      return LogicalValueKind::BOOL;
-  }
-  return LogicalValueKind::UINT64;
-}
-
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
-bool HasConversion(const FieldExecutionPlan& field) noexcept {
-  return field.conversion_index != kInvalidIndex;
-}
-
-ConversionError ToConversionError(detail::DecimalArithmeticStatus status) noexcept {
-  switch (status) {
-    case detail::DecimalArithmeticStatus::DECIMAL_SCALE_OUT_OF_RANGE:
-      return ConversionError::DECIMAL_SCALE_OUT_OF_RANGE;
-    case detail::DecimalArithmeticStatus::RAW_NOT_INTEGRAL:
-      return ConversionError::RAW_NOT_INTEGRAL;
-    case detail::DecimalArithmeticStatus::RAW_OUT_OF_RANGE:
-      return ConversionError::RAW_OUT_OF_RANGE;
-    case detail::DecimalArithmeticStatus::LOGICAL_OUT_OF_RANGE:
-      return ConversionError::LOGICAL_OUT_OF_RANGE;
-    case detail::DecimalArithmeticStatus::OK:
-    case detail::DecimalArithmeticStatus::INTERNAL_ERROR:
-      return ConversionError::NONE;
-  }
-  return ConversionError::NONE;
-}
-
-CodecStatus ToCodecStatus(detail::DecimalArithmeticStatus status) noexcept {
-  switch (status) {
-    case detail::DecimalArithmeticStatus::DECIMAL_SCALE_OUT_OF_RANGE:
-      return CodecStatus::INVALID_ARGUMENT;
-    case detail::DecimalArithmeticStatus::INTERNAL_ERROR:
-      return CodecStatus::INTERNAL_ERROR;
-    case detail::DecimalArithmeticStatus::RAW_NOT_INTEGRAL:
-    case detail::DecimalArithmeticStatus::RAW_OUT_OF_RANGE:
-    case detail::DecimalArithmeticStatus::LOGICAL_OUT_OF_RANGE:
-      return CodecStatus::VALUE_NOT_REPRESENTABLE;
-    case detail::DecimalArithmeticStatus::OK:
-      return CodecStatus::OK;
-  }
-  return CodecStatus::INTERNAL_ERROR;
-}
-
-bool ConversionPlanValid(const PlanBundle& plan, const FieldExecutionPlan& field) noexcept {
-  if (!HasConversion(field)) return true;
-  return (plan.SchemaVersion() == "0.5"
-#if defined(PAE_ENABLE_SCHEMA_V06_CRC_COMPILER)
-          || plan.SchemaVersion() == "0.6"
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
-          || plan.SchemaVersion() == "0.7"
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
-          || plan.SchemaVersion() == "0.8"
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V09_STREAM_FRAMING)
-          || plan.SchemaVersion() == "0.9"
-#endif
-          ) &&
-         field.conversion_index < plan.Conversions().size() &&
-         field.conversion_slot != kInvalidIndex && field.bit_container_index == kInvalidIndex &&
-         field.encode_source == EncodeSource::INPUT &&
-         plan.Conversions()[field.conversion_index].raw_value_type == field.value_type;
-}
-
-detail::DecimalArithmeticStatus ConvertEncode(
-    const protocol_plan::LinearConversionDescriptor& conversion, Decimal64 logical,
-    std::size_t width, std::uint64_t& raw) noexcept {
-#if defined(PAE_ENABLE_OPERATION_COUNTERS)
-  if (g_fail_next_decimal_conversion.exchange(false, std::memory_order_relaxed)) {
-    return detail::DecimalArithmeticStatus::INTERNAL_ERROR;
-  }
-#endif
-  return detail::EncodeDecimal(conversion, logical, width, raw);
-}
-
-detail::DecimalArithmeticStatus ConvertDecode(
-    const protocol_plan::LinearConversionDescriptor& conversion, std::uint64_t raw,
-    std::size_t width, Decimal64& logical) noexcept {
-#if defined(PAE_ENABLE_OPERATION_COUNTERS)
-  if (g_fail_next_decimal_conversion.exchange(false, std::memory_order_relaxed)) {
-    return detail::DecimalArithmeticStatus::INTERNAL_ERROR;
-  }
-#endif
-  return detail::DecodeDecimal(conversion, raw, width, logical);
-}
-#endif
-
-bool ValueKindMatches(LogicalValueKind value_kind, ValueType value_type) noexcept {
-  return value_kind == GetLogicalValueKind(value_type);
-}
-
-bool IsPresent(const std::vector<std::uint64_t>& words, std::size_t ordinal) noexcept {
-  const std::size_t word_index = ordinal / kPresenceWordBits;
-  const auto mask = std::uint64_t{1U} << (ordinal % kPresenceWordBits);
-  return (words[word_index] & mask) != 0U;
-}
-
-void MarkPresent(std::vector<std::uint64_t>& words, std::size_t ordinal) noexcept {
-  const std::size_t word_index = ordinal / kPresenceWordBits;
-  const auto mask = std::uint64_t{1U} << (ordinal % kPresenceWordBits);
-  words[word_index] |= mask;
-}
-
-CodecStatus PrepareEncodeInputs(const PlanBundle& plan, const MessageExecutionPlan& message,
-                                std::size_t message_index, const EncodeFieldValue* values,
-                                std::size_t value_count, std::vector<std::size_t>& value_indices,
-                                std::vector<std::uint64_t>& present_words,
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
-                                std::vector<std::uint64_t>& conversion_raw_values,
-#endif
-                                EncodeResult& result PAE_OPERATION_COUNTS_PARAMETER) noexcept {
-  if (message.required_input_count > value_indices.size() ||
-      PresenceWordCount(message.required_input_count) > present_words.size()) {
-    return CodecStatus::INVALID_PLAN;
-  }
-  const std::size_t presence_word_count = PresenceWordCount(message.required_input_count);
-  for (std::size_t word_index = 0U; word_index < presence_word_count; ++word_index) {
-    PAE_INCREMENT_OPERATION_COUNT(presence_word_clear_visits);
-    present_words[word_index] = 0U;
-  }
-
-  for (std::size_t value_index = 0U; value_index < value_count; ++value_index) {
-    PAE_INCREMENT_OPERATION_COUNT(input_values_visited);
-    const EncodeFieldValue& value = values[value_index];
-    result.failed_value_index = value_index;
-    if (value.field.plan_scope != &plan || value.field.message_index != message_index ||
-        value.field.field_index >= message.fields.size()) {
-      return CodecStatus::FIELD_REFERENCE_MISMATCH;
-    }
-
-    result.failed_field_index = value.field.field_index;
-    PAE_INCREMENT_OPERATION_COUNT(field_validation_visits);
-    const FieldExecutionPlan& field = message.fields[value.field.field_index];
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
-    if ((plan.SchemaVersion() == "0.10"
-#if defined(PAE_ENABLE_SCHEMA_V11_ASCII_STREAM_FRAMING)
-         || plan.SchemaVersion() == "0.11"
-#endif
-         ) &&
-        !field.text_encode_input) {
-      return CodecStatus::FIELD_REFERENCE_MISMATCH;
-    }
-#endif
-    if (field.encode_source != EncodeSource::INPUT) {
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
-      if (field.encode_source == EncodeSource::COMPUTED) {
-        return CodecStatus::COMPUTED_FIELD_OVERRIDE;
-      }
-#endif
-      return CodecStatus::CONSTANT_FIELD_OVERRIDE;
-    }
-    if (field.input_ordinal >= message.required_input_count) {
-      return CodecStatus::INVALID_PLAN;
-    }
-    if (IsPresent(present_words, field.input_ordinal)) {
-      return CodecStatus::DUPLICATE_FIELD;
-    }
-    const bool defer_value_validation = plan.SchemaVersion() == "0.5"
-#if defined(PAE_ENABLE_SCHEMA_V06_CRC_COMPILER)
-                                        || plan.SchemaVersion() == "0.6"
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
-                                        || plan.SchemaVersion() == "0.7"
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
-                                        || plan.SchemaVersion() == "0.8"
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V09_STREAM_FRAMING)
-                                        || plan.SchemaVersion() == "0.9"
-#endif
-        ;
-    if (!defer_value_validation && !ValueKindMatches(value.value_kind, field.value_type)) {
-      return CodecStatus::TYPE_MISMATCH;
-    }
-
-    if (!defer_value_validation && field.value_type == ValueType::UINT64) {
-      if (!(field.bit_container_index != kInvalidIndex
-                ? FitsUnsignedBits(value.uint64_value, field.bit_width)
-                : FitsUnsignedWidth(value.uint64_value, field.width))) {
-        return CodecStatus::VALUE_NOT_REPRESENTABLE;
-      }
-    } else if (!defer_value_validation && field.value_type == ValueType::INT64) {
-      if (!FitsSignedWidth(value.int64_value, field.width)) {
-        return CodecStatus::VALUE_NOT_REPRESENTABLE;
-      }
-    } else if (!defer_value_validation && field.value_type == ValueType::BYTES) {
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
-      if (plan.SchemaVersion() == "0.10"
-#if defined(PAE_ENABLE_SCHEMA_V11_ASCII_STREAM_FRAMING)
-          || plan.SchemaVersion() == "0.11"
-#endif
-      ) {
-        if (value.bytes_value.size < field.text_min_length ||
-            value.bytes_value.size > field.text_max_length) {
-          return CodecStatus::BYTES_LENGTH_MISMATCH;
-        }
-        AddressRange unused;
-        if (!GetAddressRange(value.bytes_value.data, value.bytes_value.size, unused)) {
-          return CodecStatus::INVALID_ARGUMENT;
-        }
-        for (std::size_t index = 0U; index < value.bytes_value.size; ++index) {
-          if (!IsAllowedAscii(field, value.bytes_value.data[index])) {
-            return CodecStatus::ASCII_CHARACTER_NOT_ALLOWED;
-          }
-        }
-      } else
-#endif
-      {
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
-        const bool bounded_payload =
-            message.bounded_payload.has_value() &&
-            value.field.field_index == message.bounded_payload->payload_field_index;
-        if (bounded_payload
-                ? (value.bytes_value.size < message.bounded_payload->min_payload_length ||
-                   value.bytes_value.size > message.bounded_payload->max_payload_length)
-                : value.bytes_value.size != field.width) {
-#else
-        if (value.bytes_value.size != field.width) {
-#endif
-          return CodecStatus::BYTES_LENGTH_MISMATCH;
-        }
-        AddressRange unused;
-        if (!GetAddressRange(value.bytes_value.data, value.bytes_value.size, unused)) {
-          return CodecStatus::INVALID_ARGUMENT;
-        }
-      }
-    } else if (!defer_value_validation && field.value_type == ValueType::BOOL) {
-      // Native bool has no alternate numeric or string representation in the Core API.
-    } else if (!defer_value_validation &&
-               (value.enum_value.plan_scope != &plan ||
-                value.enum_value.message_index != message_index ||
-                value.enum_value.field_index != value.field.field_index ||
-                value.enum_value.entry_index >= field.enum_values_count)) {
-      return CodecStatus::ENUM_REFERENCE_MISMATCH;
-    }
-
-    value_indices[field.input_ordinal] = value_index;
-    MarkPresent(present_words, field.input_ordinal);
-  }
-
-  result.failed_value_index = kInvalidIndex;
-  for (std::size_t field_index = 0U; field_index < message.fields.size(); ++field_index) {
-    PAE_INCREMENT_OPERATION_COUNT(required_field_scan_visits);
-    const FieldExecutionPlan& field = message.fields[field_index];
-    result.failed_field_index = field_index;
-    if (field.encode_source == EncodeSource::INPUT &&
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
-        (plan.SchemaVersion() != "0.10"
-#if defined(PAE_ENABLE_SCHEMA_V11_ASCII_STREAM_FRAMING)
-             && plan.SchemaVersion() != "0.11"
-#endif
-         || field.text_encode_input) &&
-#endif
-        !IsPresent(present_words, field.input_ordinal)) {
-      return CodecStatus::MISSING_FIELD;
-    }
-  }
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
-  if (plan.SchemaVersion() == "0.5"
-#if defined(PAE_ENABLE_SCHEMA_V06_CRC_COMPILER)
-      || plan.SchemaVersion() == "0.6"
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
-      || plan.SchemaVersion() == "0.7"
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
-      || plan.SchemaVersion() == "0.8"
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V09_STREAM_FRAMING)
-      || plan.SchemaVersion() == "0.9"
-#endif
-  ) {
-    for (std::size_t field_index = 0U; field_index < message.fields.size(); ++field_index) {
-      const FieldExecutionPlan& field = message.fields[field_index];
-      if (field.encode_source != EncodeSource::INPUT) continue;
-      result.failed_field_index = field_index;
-      const std::size_t value_index = value_indices[field.input_ordinal];
-      result.failed_value_index = value_index;
-      const EncodeFieldValue& value = values[value_index];
-      if (!ConversionPlanValid(plan, field)) return CodecStatus::INVALID_PLAN;
-      if (HasConversion(field)) {
-        if (field.conversion_slot >= conversion_raw_values.size()) return CodecStatus::INVALID_PLAN;
-        if (value.value_kind != LogicalValueKind::DECIMAL64) return CodecStatus::TYPE_MISMATCH;
-        PAE_INCREMENT_OPERATION_COUNT(decimal_conversion_visits);
-        const detail::DecimalArithmeticStatus status =
-            ConvertEncode(plan.Conversions()[field.conversion_index], value.decimal64_value,
-                          field.width, conversion_raw_values[field.conversion_slot]);
-        if (status != detail::DecimalArithmeticStatus::OK) {
-          result.conversion_error = ToConversionError(status);
-          return ToCodecStatus(status);
-        }
-        continue;
-      }
-      if (!ValueKindMatches(value.value_kind, field.value_type)) return CodecStatus::TYPE_MISMATCH;
-      if (field.value_type == ValueType::UINT64) {
-        if (!(field.bit_container_index != kInvalidIndex
-                  ? FitsUnsignedBits(value.uint64_value, field.bit_width)
-                  : FitsUnsignedWidth(value.uint64_value, field.width))) {
-          return CodecStatus::VALUE_NOT_REPRESENTABLE;
-        }
-      } else if (field.value_type == ValueType::INT64) {
-        if (!FitsSignedWidth(value.int64_value, field.width)) {
-          return CodecStatus::VALUE_NOT_REPRESENTABLE;
-        }
-      } else if (field.value_type == ValueType::BYTES) {
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
-        const bool bounded_payload = message.bounded_payload.has_value() &&
-                                     field_index == message.bounded_payload->payload_field_index;
-        if (bounded_payload
-                ? (value.bytes_value.size < message.bounded_payload->min_payload_length ||
-                   value.bytes_value.size > message.bounded_payload->max_payload_length)
-                : value.bytes_value.size != field.width) {
-          return CodecStatus::BYTES_LENGTH_MISMATCH;
-        }
-#else
-        if (value.bytes_value.size != field.width) return CodecStatus::BYTES_LENGTH_MISMATCH;
-#endif
-        AddressRange unused;
-        if (!GetAddressRange(value.bytes_value.data, value.bytes_value.size, unused)) {
-          return CodecStatus::INVALID_ARGUMENT;
-        }
-      } else if (field.value_type == ValueType::ENUM &&
-                 (value.enum_value.plan_scope != &plan ||
-                  value.enum_value.message_index != message_index ||
-                  value.enum_value.field_index != field_index ||
-                  value.enum_value.entry_index >= field.enum_values_count)) {
-        return CodecStatus::ENUM_REFERENCE_MISMATCH;
-      }
-    }
-  }
-#endif
-  result.failed_field_index = kInvalidIndex;
-  result.failed_value_index = kInvalidIndex;
-  return CodecStatus::OK;
-}
-
-std::uint64_t GetEncodeRawValue(const MessageExecutionPlan& message,
-                                const FieldExecutionPlan& field, const EncodeFieldValue* values,
-                                const std::vector<std::size_t>& value_indices
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
-                                ,
-                                const std::vector<std::uint64_t>& conversion_raw_values
-#endif
-                                ) noexcept {
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
-  if (HasConversion(field)) return conversion_raw_values[field.conversion_slot];
-#endif
-  if (field.value_type == ValueType::INT64) {
-    const std::int64_t signed_value = field.encode_source == EncodeSource::CONSTANT
-                                          ? field.signed_constant_value
-                                          : values[value_indices[field.input_ordinal]].int64_value;
-    std::uint64_t raw = static_cast<std::uint64_t>(signed_value);
-    if (field.width < 8U) {
-      raw &= (std::uint64_t{1U} << static_cast<unsigned>(field.width * 8U)) - 1U;
-    }
-    return raw;
-  }
-  if (field.encode_source == EncodeSource::CONSTANT) {
-    return field.constant_value;
-  }
-  const EncodeFieldValue& value = values[value_indices[field.input_ordinal]];
-  if (field.value_type == ValueType::ENUM) {
-    return message.enum_raw_values[field.enum_values_begin + value.enum_value.entry_index];
-  }
-  if (field.value_type == ValueType::BOOL) {
-    return value.bool_value ? 1U : 0U;
-  }
-  return value.uint64_value;
-}
-
-void WriteFixedBytes(const MessageExecutionPlan& message,
-                     std::uint8_t* output PAE_OPERATION_COUNTS_PARAMETER) noexcept {
-  for (const auto& fixed_byte : message.fixed_bytes) {
-    PAE_INCREMENT_OPERATION_COUNT(fixed_byte_write_visits);
-    output[fixed_byte.offset] = fixed_byte.value;
-  }
-}
-
-bool WriteFields(const MessageExecutionPlan& message, const EncodeFieldValue* values,
-                 const std::vector<std::size_t>& value_indices,
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
-                 const std::vector<std::uint64_t>& conversion_raw_values,
-#endif
-                 std::vector<std::uint64_t>& container_values,
-                 std::uint8_t* output PAE_OPERATION_COUNTS_PARAMETER) noexcept {
-  if (message.bit_containers.size() > container_values.size()) {
-    return false;
-  }
-  for (std::size_t index = 0U; index < message.bit_containers.size(); ++index) {
-    container_values[index] = message.bit_containers[index].base_value;
-  }
-  for (const FieldExecutionPlan& field : message.fields) {
-    PAE_INCREMENT_OPERATION_COUNT(field_write_visits);
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
-    if (field.encode_source == EncodeSource::COMPUTED) {
-      continue;
-    }
-#endif
-    if (field.value_type == ValueType::BYTES) {
-      const ByteView bytes = values[value_indices[field.input_ordinal]].bytes_value;
-      for (std::size_t index = 0U; index < bytes.size; ++index) {
-        PAE_INCREMENT_OPERATION_COUNT(bytes_write_visits);
-        output[field.offset + index] = bytes.data[index];
-      }
-      continue;
-    }
-    const std::uint64_t raw_value = GetEncodeRawValue(message, field, values, value_indices
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
-                                                      ,
-                                                      conversion_raw_values
-#endif
-    );
-    if (field.bit_container_index != kInvalidIndex) {
-      std::uint64_t& container = container_values[field.bit_container_index];
-      container = (container & ~field.bit_mask) | ((raw_value << field.bit_shift) & field.bit_mask);
-      continue;
-    }
-    if (!StoreUnsigned(raw_value, output + field.offset, field.width, field.byte_order)) {
-      return false;
-    }
-  }
-  for (std::size_t index = 0U; index < message.bit_containers.size(); ++index) {
-    const auto& container = message.bit_containers[index];
-    if (!StoreUnsigned(container_values[index], output + container.offset, container.width,
-                       container.byte_order)) {
-      return false;
-    }
-  }
-  return true;
-}
-
-enum class FieldVerificationStatus {
-  MATCH,
-  MISMATCH,
-  INTERNAL_ERROR,
-};
-
-FieldVerificationStatus VerifyFields(
-    const MessageExecutionPlan& message, const EncodeFieldValue* values,
-    const std::vector<std::size_t>& value_indices,
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
-    const PlanBundle& plan, const std::vector<std::uint64_t>& conversion_raw_values,
-#endif
-    const std::uint8_t* output, std::size_t frame_size,
-    std::size_t& failed_field_index PAE_OPERATION_COUNTS_PARAMETER) noexcept {
-  for (std::size_t field_index = 0U; field_index < message.fields.size(); ++field_index) {
-    PAE_INCREMENT_OPERATION_COUNT(field_verify_visits);
-    const FieldExecutionPlan& field = message.fields[field_index];
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
-    if (field.encode_source == EncodeSource::COMPUTED) {
-      std::uint64_t actual = 0U;
-      if (!message.computed_length.has_value() ||
-          message.computed_length->field_index != field_index ||
-          !LoadUnsigned(output + field.offset, field.width, field.byte_order, actual) ||
-          actual != ([&]() noexcept {
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
-            if (message.bounded_payload.has_value()) {
-              std::size_t payload_length = 0U;
-              if (!ResolvePayloadLength(message, frame_size, payload_length)) return kInvalidIndex;
-              if (message.computed_length->scope == ComputedLengthScope::FRAME) return frame_size;
-              if (message.computed_length->scope == ComputedLengthScope::PAYLOAD) {
-                return payload_length;
-              }
-            }
-#else
-            static_cast<void>(frame_size);
-#endif
-            return static_cast<std::size_t>(message.computed_length->expected_value);
-          })()) {
-        failed_field_index = field_index;
-        return FieldVerificationStatus::MISMATCH;
-      }
-      continue;
-    }
-#endif
-    if (field.value_type == ValueType::BYTES) {
-      const ByteView bytes = values[value_indices[field.input_ordinal]].bytes_value;
-      for (std::size_t index = 0U; index < bytes.size; ++index) {
-        PAE_INCREMENT_OPERATION_COUNT(bytes_verify_visits);
-        if (output[field.offset + index] != bytes.data[index]) {
-          failed_field_index = field_index;
-          return FieldVerificationStatus::MISMATCH;
-        }
-      }
-      continue;
-    }
-    std::uint64_t actual = 0U;
-    const std::uint64_t expected = GetEncodeRawValue(message, field, values, value_indices
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
-                                                     ,
-                                                     conversion_raw_values
-#endif
-    );
-    if (field.bit_container_index != kInvalidIndex) {
-      const auto& container = message.bit_containers[field.bit_container_index];
-      std::uint64_t container_value = 0U;
-      if (!LoadUnsigned(output + container.offset, container.width, container.byte_order,
-                        container_value)) {
-        failed_field_index = field_index;
-        return FieldVerificationStatus::MISMATCH;
-      }
-      actual = ExtractBitfield(container_value, field);
-    } else if (!LoadUnsigned(output + field.offset, field.width, field.byte_order, actual)) {
-      failed_field_index = field_index;
-      return FieldVerificationStatus::MISMATCH;
-    }
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
-    if (HasConversion(field)) {
-      Decimal64 actual_logical;
-      PAE_INCREMENT_OPERATION_COUNT(decimal_conversion_visits);
-      detail::DecimalArithmeticStatus conversion_status;
-#if defined(PAE_ENABLE_OPERATION_COUNTERS)
-      if (g_fail_next_decimal_final_review.exchange(false, std::memory_order_relaxed)) {
-        conversion_status = detail::DecimalArithmeticStatus::INTERNAL_ERROR;
-      } else
-#endif
-      {
-        conversion_status = ConvertDecode(plan.Conversions()[field.conversion_index], actual,
-                                          field.width, actual_logical);
-      }
-      if (conversion_status == detail::DecimalArithmeticStatus::INTERNAL_ERROR) {
-        failed_field_index = field_index;
-        return FieldVerificationStatus::INTERNAL_ERROR;
-      }
-      if (conversion_status != detail::DecimalArithmeticStatus::OK ||
-          !detail::DecimalEqual(actual_logical,
-                                values[value_indices[field.input_ordinal]].decimal64_value)) {
-        failed_field_index = field_index;
-        return FieldVerificationStatus::MISMATCH;
-      }
-    } else
-#endif
-        if (field.value_type == ValueType::INT64) {
-      std::int64_t signed_actual = 0;
-      const std::int64_t signed_expected =
-          field.encode_source == EncodeSource::CONSTANT
-              ? field.signed_constant_value
-              : values[value_indices[field.input_ordinal]].int64_value;
-      if (!InterpretSigned(actual, field.width, signed_actual) ||
-          signed_actual != signed_expected) {
-        failed_field_index = field_index;
-        return FieldVerificationStatus::MISMATCH;
-      }
-    } else if (actual != expected) {
-      failed_field_index = field_index;
-      return FieldVerificationStatus::MISMATCH;
-    }
-  }
-  return FieldVerificationStatus::MATCH;
-}
 
 }  // namespace
 
@@ -1256,27 +27,13 @@ bool internal::SupportsCompleteRecordSchema(std::string_view schema_version) noe
       schema_version == "0.4") {
     return true;
   }
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
   if (schema_version == "0.5") return true;
-#if defined(PAE_ENABLE_SCHEMA_V06_CRC_COMPILER)
   if (schema_version == "0.6") return true;
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
   if (schema_version == "0.7") return true;
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
   if (schema_version == "0.8") return true;
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V09_STREAM_FRAMING)
   if (schema_version == "0.9") return true;
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
   if (schema_version == "0.10") return true;
-#if defined(PAE_ENABLE_SCHEMA_V11_ASCII_STREAM_FRAMING)
   if (schema_version == "0.11") return true;
-#endif
-#endif
-#endif
   return false;
 }
 
@@ -1342,7 +99,6 @@ ExecutionWorkspace::ExecutionWorkspace(const PlanBundle& plan)
                             std::uint64_t{0U}),
       bit_container_values_(plan.GetExecutionResourceLayout().bit_container_value_count,
                             std::uint64_t{0U})
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
       ,
       decode_decimal_coefficients_(plan.GetExecutionResourceLayout().conversion_value_count, 0),
       decode_decimal_scales_(plan.GetExecutionResourceLayout().conversion_value_count, 0),
@@ -1352,7 +108,6 @@ ExecutionWorkspace::ExecutionWorkspace(const PlanBundle& plan)
       raw_integer_field_indices_(plan.GetExecutionResourceLayout().conversion_value_count,
                                  kInvalidIndex),
       encode_conversion_raw_values_(plan.GetExecutionResourceLayout().conversion_value_count, 0U)
-#endif
 {
 }
 
@@ -1365,16 +120,11 @@ CodecOperationCounts ExecutionWorkspace::LastOperationCounts() const noexcept {
 }
 
 std::size_t ExecutionWorkspace::LastRawIntegerCount() const noexcept {
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
   return raw_integer_count_;
-#else
-  return 0U;
-#endif
 }
 
 bool ExecutionWorkspace::GetLastRawInteger(std::size_t index,
                                            RawIntegerValue& output) const noexcept {
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
   if (index >= raw_integer_count_) return false;
   const std::size_t field_index = raw_integer_field_indices_[index];
   if (raw_integer_kinds_[index] != ValueType::UINT64 &&
@@ -1393,27 +143,21 @@ bool ExecutionWorkspace::GetLastRawInteger(std::size_t index,
     InterpretSigned(raw_integer_bits_[index], width, output.int64_value);
   }
   return true;
-#else
-  static_cast<void>(index);
-  static_cast<void>(output);
-  return false;
-#endif
 }
 
 DecodeResult DecodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& workspace,
                                   std::size_t pipeline_index, ByteView input,
                                   DecodedFieldSlot* field_slots,
                                   std::size_t field_slot_capacity) noexcept {
+  // 1. 独占工作区后再选消息，避免并发调用改写同一份结果。
   DecodeResult result;
   ExecutionWorkspaceLease lease(workspace);
   if (!lease.Acquired()) {
     result.status = CodecStatus::WORKSPACE_BUSY;
     return result;
   }
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
   workspace.raw_integer_count_ = 0U;
   workspace.raw_integer_message_index_ = kInvalidIndex;
-#endif
 #if defined(PAE_ENABLE_OPERATION_COUNTERS)
   workspace.operation_counts_ = CodecOperationCounts{};
   CodecOperationCounts& counts = workspace.operation_counts_;
@@ -1437,17 +181,13 @@ DecodeResult DecodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
   }
   const PipelineExecutionPlan& pipeline = pipelines[pipeline_index];
   const auto& messages = plan.MessageExecutionPlans();
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
   if ((plan.SchemaVersion() == "0.10"
-#if defined(PAE_ENABLE_SCHEMA_V11_ASCII_STREAM_FRAMING)
        || plan.SchemaVersion() == "0.11"
-#endif
        ) &&
       pipeline.text_message_indices.empty()) {
     result.status = CodecStatus::OPERATION_NOT_SUPPORTED;
     return result;
   }
-#endif
   const MatchOutcome match =
       FindPipelineMatch(pipeline, messages, input PAE_OPERATION_COUNTS_ARGUMENT);
   if (match.match_count == 0U) {
@@ -1461,7 +201,6 @@ DecodeResult DecodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
 
   result.message_index = match.message_index;
   const MessageExecutionPlan& message = messages[match.message_index];
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
   if (message.text_decode.has_value()) {
     result.required_field_count = message.text_decode_field_count;
     if (message.text_decode_field_count > field_slot_capacity) {
@@ -1512,7 +251,6 @@ DecodeResult DecodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
     result.failed_field_index = kInvalidIndex;
     return result;
   }
-#endif
   result.required_field_count = message.fields.size();
   if (message.fields.size() > field_slot_capacity) {
     result.status = CodecStatus::OUTPUT_SLOTS_TOO_SMALL;
@@ -1532,7 +270,7 @@ DecodeResult DecodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
     return result;
   }
 
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
+  // 2. 核对长度和校验值，确认帧有效后再解析字段。
   if (!ComputedLengthDescriptorValid(message)) {
     result.status = CodecStatus::INVALID_PLAN;
     return result;
@@ -1546,7 +284,6 @@ DecodeResult DecodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
     }
     return result;
   }
-#endif
 
   if (!IntegrityDescriptorValid(message)) {
     result.status = CodecStatus::INVALID_PLAN;
@@ -1557,9 +294,7 @@ DecodeResult DecodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
     return result;
   }
 
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
   std::size_t converted_field_count = 0U;
-#endif
 
   if (message.bit_containers.size() > workspace.bit_container_values_.size()) {
     result.status = CodecStatus::INVALID_PLAN;
@@ -1578,20 +313,11 @@ DecodeResult DecodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
   for (std::size_t field_index = 0U; field_index < message.fields.size(); ++field_index) {
     PAE_INCREMENT_OPERATION_COUNT(field_validation_visits);
     const FieldExecutionPlan& field = message.fields[field_index];
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
     if (plan.SchemaVersion() == "0.5"
-#if defined(PAE_ENABLE_SCHEMA_V06_CRC_COMPILER)
         || plan.SchemaVersion() == "0.6"
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
         || plan.SchemaVersion() == "0.7"
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
         || plan.SchemaVersion() == "0.8"
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V09_STREAM_FRAMING)
         || plan.SchemaVersion() == "0.9"
-#endif
     ) {
       if (!ConversionPlanValid(plan, field)) {
         result.status = CodecStatus::INVALID_PLAN;
@@ -1630,7 +356,6 @@ DecodeResult DecodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
         continue;
       }
     }
-#endif
     if (field.value_type != ValueType::ENUM) {
       continue;
     }
@@ -1659,7 +384,6 @@ DecodeResult DecodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
     DecodedFieldSlot slot;
     slot.field = FieldRef{&plan, match.message_index, field_index};
     slot.value_kind = GetLogicalValueKind(field.value_type);
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
     if (HasConversion(field)) {
       slot.value_kind = LogicalValueKind::DECIMAL64;
       slot.decimal64_value =
@@ -1668,10 +392,8 @@ DecodeResult DecodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
       field_slots[field_index] = slot;
       continue;
     }
-#endif
     if (field.value_type == ValueType::BYTES) {
       std::size_t byte_count = field.width;
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
       if (message.bounded_payload.has_value() &&
           field_index == message.bounded_payload->payload_field_index) {
         if (!ResolvePayloadLength(message, input.size, byte_count)) {
@@ -1680,7 +402,6 @@ DecodeResult DecodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
           return result;
         }
       }
-#endif
       slot.bytes_value = ByteView{input.data + field.offset, byte_count};
     } else {
       std::uint64_t raw_value = 0U;
@@ -1721,10 +442,8 @@ DecodeResult DecodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
   result.field_count = message.fields.size();
   result.failed_field_index = kInvalidIndex;
   result.tainted = tainted;
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
   workspace.raw_integer_count_ = converted_field_count;
   workspace.raw_integer_message_index_ = match.message_index;
-#endif
   return result;
 }
 
@@ -1732,16 +451,15 @@ EncodeResult EncodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
                                   std::size_t pipeline_index, std::size_t message_index,
                                   const EncodeFieldValue* values, std::size_t value_count,
                                   MutableByteBuffer output) noexcept {
+  // 1. 先取得工作区，再检查管线、消息和输入字段。
   EncodeResult result;
   ExecutionWorkspaceLease lease(workspace);
   if (!lease.Acquired()) {
     result.status = CodecStatus::WORKSPACE_BUSY;
     return result;
   }
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
   workspace.raw_integer_count_ = 0U;
   workspace.raw_integer_message_index_ = kInvalidIndex;
-#endif
 #if defined(PAE_ENABLE_OPERATION_COUNTERS)
   workspace.operation_counts_ = CodecOperationCounts{};
   CodecOperationCounts& counts = workspace.operation_counts_;
@@ -1779,24 +497,18 @@ EncodeResult EncodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
 
   const MessageExecutionPlan& message = messages[message_index];
   result.required_size = message.frame_size;
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
   if ((plan.SchemaVersion() == "0.10"
-#if defined(PAE_ENABLE_SCHEMA_V11_ASCII_STREAM_FRAMING)
        || plan.SchemaVersion() == "0.11"
-#endif
        ) &&
       !message.text_encode.has_value()) {
     result.status = CodecStatus::OPERATION_NOT_SUPPORTED;
     result.required_size = 0U;
     return result;
   }
-#endif
   const CodecStatus value_status =
       PrepareEncodeInputs(plan, message, message_index, values, value_count,
                           workspace.encode_value_indices_, workspace.encode_present_words_,
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
                           workspace.encode_conversion_raw_values_,
-#endif
                           result PAE_OPERATION_COUNTS_ARGUMENT);
   if (value_status != CodecStatus::OK) {
     result.status = value_status;
@@ -1804,7 +516,6 @@ EncodeResult EncodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
     return result;
   }
 
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
   if (message.text_encode.has_value()) {
     std::size_t actual_size = 0U;
     for (std::size_t segment_index = 0U; segment_index < message.text_encode->segments.size();
@@ -1935,10 +646,8 @@ EncodeResult EncodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
     result.failed_field_index = kInvalidIndex;
     return result;
   }
-#endif
 
   std::size_t actual_frame_size = message.frame_size;
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
   if (message.bounded_payload.has_value()) {
     const auto& bounded = *message.bounded_payload;
     if (bounded.payload_field_index >= message.fields.size()) {
@@ -1964,7 +673,6 @@ EncodeResult EncodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
     }
     result.required_size = actual_frame_size;
   }
-#endif
 
   if (output.data == nullptr) {
     result.status = CodecStatus::INVALID_ARGUMENT;
@@ -2005,28 +713,23 @@ EncodeResult EncodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
     }
   }
 
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
   if (!ComputedLengthDescriptorValid(message)) {
     result.status = CodecStatus::FINAL_REVIEW_FAILED;
     return result;
   }
-#endif
 
+  // 2. 写完字段后再回填长度和校验值。
   WriteFixedBytes(message, output.data PAE_OPERATION_COUNTS_ARGUMENT);
   if (!WriteFields(message, values, workspace.encode_value_indices_,
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
                    workspace.encode_conversion_raw_values_,
-#endif
                    workspace.bit_container_values_, output.data PAE_OPERATION_COUNTS_ARGUMENT)) {
     result.status = CodecStatus::FINAL_REVIEW_FAILED;
     return result;
   }
 
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
   if (message.computed_length.has_value()) {
     const FrozenComputedLengthPlan& computed = *message.computed_length;
     std::size_t computed_value = static_cast<std::size_t>(computed.expected_value);
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
     if (message.bounded_payload.has_value()) {
       if (computed.scope == ComputedLengthScope::FRAME) computed_value = actual_frame_size;
       if (computed.scope == ComputedLengthScope::PAYLOAD) {
@@ -2035,7 +738,6 @@ EncodeResult EncodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
                          static_cast<std::size_t>(message.bounded_payload->trailer_length);
       }
     }
-#endif
     PAE_INCREMENT_OPERATION_COUNT(computed_length_fields_generated);
     if (!StoreUnsigned(computed_value, output.data + computed.storage_offset,
                        computed.storage_width, computed.byte_order)) {
@@ -2044,7 +746,6 @@ EncodeResult EncodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
       return result;
     }
   }
-#endif
 
   if (!IntegrityDescriptorValid(message)) {
     result.status = CodecStatus::FINAL_REVIEW_FAILED;
@@ -2062,7 +763,6 @@ EncodeResult EncodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
           Sum8(output.data, resolved.range_offset, resolved.range_length,
                false PAE_OPERATION_COUNTS_ARGUMENT);
     }
-#if defined(PAE_ENABLE_SCHEMA_V06_CRC_COMPILER)
     else {
       const std::uint32_t crc = Crc(integrity, output.data, resolved.range_offset,
                                     resolved.range_length, false PAE_OPERATION_COUNTS_ARGUMENT);
@@ -2072,7 +772,6 @@ EncodeResult EncodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
         return result;
       }
     }
-#endif
 #if defined(PAE_ENABLE_OPERATION_COUNTERS)
     if (g_corrupt_integrity_storage_before_final_review.exchange(false,
                                                                  std::memory_order_relaxed)) {
@@ -2085,7 +784,6 @@ EncodeResult EncodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
     }
   }
 
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
 #if defined(PAE_ENABLE_OPERATION_COUNTERS)
   if (message.computed_length.has_value() &&
       g_corrupt_computed_length_before_final_review.exchange(false, std::memory_order_relaxed)) {
@@ -2101,9 +799,8 @@ EncodeResult EncodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
     }
     return result;
   }
-#endif
 
-#if defined(PAE_ENABLE_OPERATION_COUNTERS) && defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
+#if defined(PAE_ENABLE_OPERATION_COUNTERS)
   if (g_corrupt_decimal_field_before_final_review.exchange(false, std::memory_order_relaxed)) {
     for (const FieldExecutionPlan& field : message.fields) {
       if (HasConversion(field)) {
@@ -2121,11 +818,10 @@ EncodeResult EncodeCompleteRecord(const PlanBundle& plan, ExecutionWorkspace& wo
     result.status = CodecStatus::FINAL_REVIEW_FAILED;
     return result;
   }
+  // 3. 按接收端规则复查组包结果，再交回实际长度。
   const FieldVerificationStatus verification_status = VerifyFields(
       message, values, workspace.encode_value_indices_,
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
       plan, workspace.encode_conversion_raw_values_,
-#endif
       output.data, actual_frame_size, result.failed_field_index PAE_OPERATION_COUNTS_ARGUMENT);
   if (verification_status == FieldVerificationStatus::INTERNAL_ERROR) {
     result.status = CodecStatus::INTERNAL_ERROR;
@@ -2150,19 +846,14 @@ void CorruptIntegrityStorageBeforeFinalReviewOnce() noexcept {
   g_corrupt_integrity_storage_before_final_review.store(true, std::memory_order_relaxed);
 }
 
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
 void CorruptAsciiOutputBeforeFinalReviewOnce() noexcept {
   g_corrupt_ascii_before_final_review.store(true, std::memory_order_relaxed);
 }
-#endif
 
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
 void CorruptComputedLengthBeforeFinalReviewOnce() noexcept {
   g_corrupt_computed_length_before_final_review.store(true, std::memory_order_relaxed);
 }
-#endif
 
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
 void CorruptDecimalFieldBeforeFinalReviewOnce() noexcept {
   g_corrupt_decimal_field_before_final_review.store(true, std::memory_order_relaxed);
 }
@@ -2174,7 +865,6 @@ void FailNextDecimalConversionOnce() noexcept {
 void FailNextDecimalFinalReviewOnce() noexcept {
   g_fail_next_decimal_final_review.store(true, std::memory_order_relaxed);
 }
-#endif
 
 }  // namespace test_only
 #endif

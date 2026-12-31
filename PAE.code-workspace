@@ -1,0 +1,251 @@
+{
+  "folders": [
+    {
+      "name": "PAE / 协议适配引擎",
+      "path": "."
+    }
+  ],
+  "settings": {
+    "cmake.useCMakePresets": "always",
+    "cmake.configureOnOpen": false,
+    "C_Cpp.default.configurationProvider": "ms-vscode.cmake-tools",
+    "C_Cpp.default.cppStandard": "c++20",
+    "C_Cpp.default.intelliSenseMode": "windows-msvc-x64",
+    "C_Cpp.default.includePath": [
+      "${workspaceFolder}/include",
+      "${workspaceFolder}/src/config_frontend_yaml/public"
+    ],
+    "files.encoding": "utf8",
+    "files.watcherExclude": {
+      "**/build/**": true,
+      "**/out/**": true,
+      "**/deliverables/**": true,
+      "**/sdk/**": true
+    }
+  },
+  "extensions": {
+    "recommendations": [
+      "ms-vscode.cpptools",
+      "ms-vscode.cmake-tools"
+    ]
+  },
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [
+      {
+        "label": "PAE：配置SDK",
+        "type": "process",
+        "command": "cmake",
+        "args": [
+          "--preset",
+          "windows-v143-sdk"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "problemMatcher": "$msCompile"
+      },
+      {
+        "label": "PAE：构建SDK Release",
+        "type": "process",
+        "command": "cmake",
+        "args": [
+          "--build",
+          "--preset",
+          "windows-v143-sdk-release"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "problemMatcher": "$msCompile",
+        "group": "build"
+      },
+      {
+        "label": "PAE：构建SDK Debug",
+        "type": "process",
+        "command": "cmake",
+        "args": [
+          "--build",
+          "--preset",
+          "windows-v143-sdk-debug"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "problemMatcher": "$msCompile",
+        "group": "build"
+      },
+      {
+        "label": "PAE：配置测试",
+        "type": "process",
+        "command": "cmake",
+        "args": [
+          "--preset",
+          "windows-v143-sdk-tests"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "problemMatcher": "$msCompile"
+      },
+      {
+        "label": "PAE：构建测试 Release",
+        "type": "process",
+        "command": "cmake",
+        "args": [
+          "--build",
+          "--preset",
+          "windows-v143-sdk-tests-release"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "problemMatcher": "$msCompile",
+        "group": "build"
+      },
+      {
+        "label": "PAE：运行测试 Release",
+        "type": "process",
+        "command": "ctest",
+        "args": [
+          "--preset",
+          "windows-v143-sdk-tests-release"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "problemMatcher": [],
+        "group": "test"
+      },
+      {
+        "label": "PAE：构建测试 Debug",
+        "type": "process",
+        "command": "cmake",
+        "args": [
+          "--build",
+          "--preset",
+          "windows-v143-sdk-tests-debug"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "problemMatcher": "$msCompile",
+        "group": "build"
+      },
+      {
+        "label": "PAE：运行测试 Debug",
+        "type": "process",
+        "command": "ctest",
+        "args": [
+          "--preset",
+          "windows-v143-sdk-tests-debug"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "problemMatcher": [],
+        "group": "test"
+      },
+      {
+        "label": "PAE：配置学习案例",
+        "type": "process",
+        "command": "cmake",
+        "args": [
+          "--preset",
+          "windows-v143-examples"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "problemMatcher": "$msCompile"
+      },
+      {
+        "label": "PAE：构建学习案例 Release",
+        "type": "process",
+        "command": "cmake",
+        "args": [
+          "--build",
+          "--preset",
+          "windows-v143-examples-release",
+          "--target",
+          "pae_learning_workbench"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "problemMatcher": "$msCompile",
+        "group": "build"
+      },
+      {
+        "label": "PAE：构建学习案例 Debug",
+        "type": "process",
+        "command": "cmake",
+        "args": [
+          "--build",
+          "--preset",
+          "windows-v143-examples-debug",
+          "--target",
+          "pae_learning_workbench"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "problemMatcher": "$msCompile",
+        "group": "build"
+      },
+      {
+        "label": "PAE：准备 SDK 与独立消费验证",
+        "type": "process",
+        "command": "pwsh",
+        "args": [
+          "-NoProfile",
+          "-File",
+          "${workspaceFolder}/scripts/export_candidate.ps1",
+          "-Prepare"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "problemMatcher": []
+      },
+      {
+        "label": "PAE：发布已验证的本地候选（不覆盖）",
+        "type": "process",
+        "command": "pwsh",
+        "args": [
+          "-NoProfile",
+          "-File",
+          "${workspaceFolder}/scripts/export_candidate.ps1",
+          "-Publish"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "problemMatcher": []
+      }
+    ]
+  },
+  "launch": {
+    "version": "0.2.0",
+    "configurations": [
+      {
+        "name": "PAE：学习案例 Release",
+        "type": "cppvsdbg",
+        "request": "launch",
+        "program": "${workspaceFolder}/build/windows-v143-examples/bin/Release/pae_learning_workbench.exe",
+        "cwd": "${workspaceFolder}/build/windows-v143-examples/bin/Release",
+        "console": "integratedTerminal",
+        "preLaunchTask": "PAE：构建学习案例 Release"
+      },
+      {
+        "name": "PAE：学习案例 Debug",
+        "type": "cppvsdbg",
+        "request": "launch",
+        "program": "${workspaceFolder}/build/windows-v143-examples/bin/Debug/pae_learning_workbench.exe",
+        "cwd": "${workspaceFolder}/build/windows-v143-examples/bin/Debug",
+        "console": "integratedTerminal",
+        "preLaunchTask": "PAE：构建学习案例 Debug"
+      }
+    ]
+  }
+}

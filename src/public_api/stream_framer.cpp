@@ -107,10 +107,8 @@ StreamFramingIssue MapIssue(framing::FramingIssue issue) noexcept {
       return StreamFramingIssue::NONE;
     case framing::FramingIssue::MALFORMED_LENGTH:
       return StreamFramingIssue::MALFORMED_LENGTH;
-#if defined(PAE_ENABLE_SCHEMA_V11_ASCII_STREAM_FRAMING)
     case framing::FramingIssue::RECORD_TOO_LONG:
       return StreamFramingIssue::RECORD_TOO_LONG;
-#endif
   }
   return StreamFramingIssue::NONE;
 }
@@ -121,10 +119,8 @@ StreamFramingPhase MapPhase(framing::StreamFramingPhase phase) noexcept {
       return StreamFramingPhase::COLLECTING;
     case framing::StreamFramingPhase::DELIVERY_PENDING:
       return StreamFramingPhase::DELIVERY_PENDING;
-#if defined(PAE_ENABLE_SCHEMA_V11_ASCII_STREAM_FRAMING)
     case framing::StreamFramingPhase::DISCARDING_UNTIL_CRLF:
       return StreamFramingPhase::DISCARDING_UNTIL_CRLF;
-#endif
   }
   return StreamFramingPhase::COLLECTING;
 }

@@ -81,20 +81,16 @@ CodecStatus MapStatus(core::CodecStatus status) noexcept {
       return CodecStatus::FINAL_REVIEW_FAILED;
     case core::CodecStatus::INTERNAL_ERROR:
       return CodecStatus::INTERNAL_ERROR;
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
     case core::CodecStatus::ASCII_CHARACTER_NOT_ALLOWED:
       return CodecStatus::ASCII_CHARACTER_NOT_ALLOWED;
     case core::CodecStatus::ASCII_TERMINATOR_CONFLICT:
       return CodecStatus::ASCII_TERMINATOR_CONFLICT;
     case core::CodecStatus::OPERATION_NOT_SUPPORTED:
       return CodecStatus::OPERATION_NOT_SUPPORTED;
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
     case core::CodecStatus::COMPUTED_FIELD_OVERRIDE:
       return CodecStatus::COMPUTED_FIELD_OVERRIDE;
     case core::CodecStatus::LENGTH_MISMATCH:
       return CodecStatus::LENGTH_MISMATCH;
-#endif
   }
   return CodecStatus::INTERNAL_ERROR;
 }
@@ -170,9 +166,7 @@ std::size_t CoreWorkspaceAllocationCount(
   count += layout.encode_value_index_count != 0U ? 1U : 0U;
   count += layout.encode_presence_word_count != 0U ? 1U : 0U;
   count += layout.bit_container_value_count != 0U ? 1U : 0U;
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
   count += layout.conversion_value_count != 0U ? 6U : 0U;
-#endif
   return count;
 }
 
@@ -243,6 +237,7 @@ struct CompleteRecordCodec::Impl final {
   std::uint64_t generation = 0U;
   bool published = false;
   std::size_t published_message_index = kInvalidIndex;
+  std::size_t published_pipeline_index = kInvalidIndex;
   std::size_t published_field_count = 0U;
 };
 
@@ -313,6 +308,14 @@ CompleteRecordCodec& CompleteRecordCodec::operator=(CompleteRecordCodec&& other)
 
 CompleteRecordCodec::~CompleteRecordCodec() = default;
 
+const void* CompleteRecordCodec::FrozenIdentity() const noexcept {
+  return impl_ ? impl_->state.get() : nullptr;
+}
+
+std::size_t CompleteRecordCodec::PublishedPipeline() const noexcept {
+  return impl_ && impl_->published ? impl_->published_pipeline_index : kInvalidIndex;
+}
+
 void CompleteRecordCodec::AdvanceViewEpoch() noexcept {
   ++view_epoch_;
   if (view_epoch_ == 0U) ++view_epoch_;
@@ -374,6 +377,7 @@ DecodeResult CompleteRecordCodec::Decode(std::size_t pipeline_index, ByteView fr
   if (decoded.status == core::CodecStatus::OK) {
     impl_->published = true;
     impl_->published_message_index = decoded.message_index;
+    impl_->published_pipeline_index = pipeline_index;
     impl_->published_field_count = decoded.field_count;
     result.record = DecodedRecordView{this, view_epoch_, impl_->generation};
   }

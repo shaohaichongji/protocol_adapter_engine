@@ -1,6 +1,8 @@
 # 02 首次运行与 Lab 体验
 
-## 适用读者
+新 SDK 学习请直接打开 [控制台工作台](../../examples/learning_workbench/README.md)，不需 Qt。需要旧版 Lab 界面时，优先从 [adeae30 体验包](../../deliverables/README.md) 的 `lab/` 启动。以下是 b12ad80 及更早交付的历史操作，不与 0.2.0 混用。
+
+## 旧版 Lab 适用读者
 
 希望先运行 Qt Lab、观察公开合成协议，再决定是否编写配置或接入 C++ 的开发者。
 
@@ -14,9 +16,9 @@
 
 读完后可以从正确的完整部署目录启动 Lab、选择 JSON 或受限 YAML 合成配置做一次离线观察，并知道哪些结果只是 UI 体验、哪些需要后续 SDK 或真实设备验证。
 
-## 1. 启动当前 Lab
+## 1. 启动 b12ad80 Lab
 
-首次使用选 `b12ad80` 的 **static Release**，同时支持 JSON 与受限 YAML 作者源。它使用同批带可选 `yaml_frontend` 的 SDK；shared Release 是另一部署形态。完整目录见 [统一交付入口](../../deliverables/README.md)。从仓库根目录启动：
+复核旧版时选 `b12ad80` 的 **static Release**，同时支持 JSON 与受限 YAML 作者源。它使用同批带可选 `yaml_frontend` 的 SDK；shared Release 是另一部署形态。完整目录见 [统一交付入口](../../deliverables/README.md)。从仓库根目录启动：
 
 ```powershell
 $LabRoot = (Resolve-Path 'deliverables/lab/b12ad80/static-release').Path
@@ -128,7 +130,7 @@ flowchart TD
 
 ### 既有 SDK consumer（可选）
 
-如果你准备写 C++，下列命令仍可复核既有 `7b4205e` Static Release 包的综合 consumer；当前 `b12ad80` SDK 的包外验证另见 [同基线 SDK 验证](../engineering/yaml-clean-sdk-validation-20260926.md)。必须在 Visual Studio Developer Shell 或已能调用相应 CMake/编译器的终端中执行，并使用新的包外构建目录：
+如果你准备写 C++，下列命令仍可复核既有 `7b4205e` Static Release 包的综合 consumer；旧版 `b12ad80` SDK 的包外验证另见 [同基线 SDK 验证](../engineering/yaml-clean-sdk-validation-20260926.md)。必须在 Visual Studio Developer Shell 或已能调用相应 CMake/编译器的终端中执行，并使用新的包外构建目录：
 
 ```powershell
 $RepoRoot = (Get-Location).Path

@@ -1,6 +1,18 @@
 # 03 Windows SDK 集成
 
-## 适用读者
+## 0.2.0：使用成品库
+
+先运行 `sdk/candidate/Release/bin/pae_learning_workbench.exe`，然后参照 [包内说明](../sdk/README.md) 编译自己的程序。选择 `sdk/candidate/Release/` 或 `Debug/` 单个前缀，C++20、MSVC v143、x64 与 CRT 成对使用。
+
+新工程直接链接 `PAE::pae`。若还需要 `LoadProtocolFile` 或 YAML，再请求 `yaml_frontend` 并链接 `PAE::yaml_frontend`。优先用 [工作台](../../examples/learning_workbench/README.md) 中的名称绑定方式，勿记录跨版本下标。仅源码工作区可用 [新版构建流程](../engineering/pae-p123.md) 准备候选。
+
+---
+
+## 旧版记录：以下仅适用于 b12ad80 等历史包
+
+下文的 C++17、v142、七包及脚本不适用于上面的候选，不要用它们生成新包。
+
+### 适用读者
 
 需要在 Windows x64 C++17 工程中消费 PAE Source、Static 或 Shared SDK 的开发者。
 
@@ -9,13 +21,13 @@
 - 已理解 [01 项目定位与能力边界](01-项目定位与能力边界.md)；
 - 使用 Visual Studio 18 2026 x64 与已验证的 MSVC `v142,version=14.29.30133`；
 - 明确 consumer 要使用 Debug 还是 Release；
-- 已在仓库根目录打开终端；当前同基线候选位于 `deliverables/sdk/b12ad80/`。本地产物不随 clone 获取，也不是正式发布；不存在时按 [06 构建测试与问题定位](06-构建测试与问题定位.md) 的 SDK 路线重新生成。统一导航见 [交付入口](../../deliverables/README.md)。
+- 已在仓库根目录打开终端；历史同基线候选位于 `deliverables/sdk/b12ad80/`。本地产物不随 clone 获取，也不是正式发布；不存在时不能以新代码重建旧身份。统一导航见 [交付入口](../../deliverables/README.md)。
 
 ## 读完能做什么
 
 读完后可以正确选择 JSON-only 或受限 YAML 候选，使用 `PAE_SOURCE_DIR` 或 `CMAKE_PREFIX_PATH` 接入 `PAE::pae`，并避开 Debug/Release、Static/Shared 和 DLL 部署错配。
 
-## 1. 选一个当前包
+## 1. 选一个历史包
 
 首次集成选择 `deliverables/sdk/b12ad80/pae-sdk-static-release/`。下表路径相对于仓库根；同一个 consumer 只选一个精确包根，Debug/Release 与所选包配对：
 

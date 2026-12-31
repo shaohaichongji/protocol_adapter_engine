@@ -2,13 +2,17 @@
 
 #include <string_view>
 
+#include "pae/export.h"
+
 namespace pae {
 
-inline constexpr std::string_view kPublicApiVersion = "0.experimental.1";
+inline constexpr std::string_view kPublicApiVersion = "0.2.0";
 
-// The Stage 1 compiler is built with the repository's complete Schema 0.1-0.11 feature set.
-// This query describes that build contract; it does not promise future source or binary ABI
-// compatibility for the experimental API.
+// 由实际加载的库返回。与头文件的编译期常量对比，尽早发现版本混用。
+[[nodiscard]] PAE_API const char* LibraryVersion() noexcept;
+
+// 0.2.0 是实验性 C++20 SDK；协议 Schema 版本与库版本分别演进。
+// 仅表示编译器认识该版本，不保证具体配置一定有效或跨版本 ABI 兼容。
 constexpr bool IsSchemaVersionSupported(std::string_view version) noexcept {
   return version == "0.1" || version == "0.2" || version == "0.3" || version == "0.4" ||
          version == "0.5" || version == "0.6" || version == "0.7" || version == "0.8" ||

@@ -33,7 +33,7 @@ function(pae_expect_capability_compile case_name source_name should_compile)
         "${CMAKE_CURRENT_BINARY_DIR}/compile_contracts/${case_name}"
         "${CMAKE_CURRENT_SOURCE_DIR}/compile_contracts/${source_name}"
         CMAKE_FLAGS
-            "-DCMAKE_CXX_STANDARD=17"
+            "-DCMAKE_CXX_STANDARD=${CMAKE_CXX_STANDARD}"
             "-DCMAKE_CXX_STANDARD_REQUIRED=ON"
             "-DCMAKE_CXX_EXTENSIONS=OFF"
         OUTPUT_VARIABLE compile_output

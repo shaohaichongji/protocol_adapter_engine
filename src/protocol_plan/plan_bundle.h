@@ -20,7 +20,6 @@ class PlanBuilder;
 struct FramingPlan {
   std::string id;
   InputKind input_kind = InputKind::COMPLETE_RECORD;
-#if defined(PAE_ENABLE_SCHEMA_V09_STREAM_FRAMING)
   FramingStrategy strategy = FramingStrategy::COMPLETE_RECORD;
   std::uint64_t frame_length_bytes = 0U;
   std::vector<std::uint8_t> sync_bytes;
@@ -30,7 +29,6 @@ struct FramingPlan {
   ByteOrder length_field_byte_order = ByteOrder::NOT_APPLICABLE;
   std::uint64_t minimum_frame_length = 0U;
   std::uint64_t maximum_frame_length = 0U;
-#endif
 };
 
 struct MatcherPlan {
@@ -60,18 +58,13 @@ struct FieldPlan {
   std::uint64_t bit_offset = 0U;
   std::uint64_t bit_width = 0U;
   std::optional<std::int64_t> signed_constant_value;
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
   std::size_t conversion_index = static_cast<std::size_t>(-1);
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
   std::uint64_t text_min_length = 0U;
   std::uint64_t text_max_length = 0U;
   std::uint64_t allowed_ascii_low = 0U;
   std::uint64_t allowed_ascii_high = 0U;
-#endif
 };
 
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
 struct TextSegmentPlan {
   TextSegmentKind kind = TextSegmentKind::LITERAL;
   std::vector<std::uint8_t> literal;
@@ -89,7 +82,6 @@ struct AsciiTextPlan {
   std::optional<TextActionPlan> decode;
   std::optional<TextActionPlan> encode;
 };
-#endif
 
 struct BitContainerPlan {
   std::string id;
@@ -105,11 +97,8 @@ struct IntegrityPlan {
   std::uint64_t range_offset = 0U;
   std::uint64_t range_length = 0U;
   std::uint64_t storage_offset = 0U;
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
   bool range_ends_at_payload = false;
   bool storage_at_payload_end = false;
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V06_CRC_COMPILER)
   std::uint8_t crc_width = 0U;
   std::uint32_t crc_polynomial = 0U;
   std::uint32_t crc_initial_value = 0U;
@@ -117,10 +106,8 @@ struct IntegrityPlan {
   bool crc_reflect_input = false;
   bool crc_reflect_output = false;
   ByteOrder storage_byte_order = ByteOrder::NOT_APPLICABLE;
-#endif
 };
 
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
 struct BoundedPayloadPlan {
   std::size_t payload_field_index = static_cast<std::size_t>(-1);
   std::uint64_t header_length = 0U;
@@ -130,9 +117,7 @@ struct BoundedPayloadPlan {
   std::uint64_t min_frame_length = 0U;
   std::uint64_t max_frame_length = 0U;
 };
-#endif
 
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
 struct ComputedLengthPlan {
   std::size_t field_index = static_cast<std::size_t>(-1);
   std::uint64_t storage_offset = 0U;
@@ -143,7 +128,6 @@ struct ComputedLengthPlan {
   std::uint64_t range_length = 0U;
   std::uint64_t expected_value = 0U;
 };
-#endif
 
 struct MessagePlan {
   std::string id;
@@ -152,16 +136,10 @@ struct MessagePlan {
   std::vector<MatcherPlan> matchers;
   std::vector<BitContainerPlan> bit_containers;
   std::optional<IntegrityPlan> integrity;
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
   std::optional<BoundedPayloadPlan> bounded_payload;
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
   std::optional<ComputedLengthPlan> computed_length;
-#endif
   std::vector<FieldPlan> fields;
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
   std::optional<AsciiTextPlan> ascii_text;
-#endif
 };
 
 struct PipelinePlan {
@@ -174,7 +152,6 @@ struct PipelinePlan {
 struct FrozenFramingPlan {
   FrozenString id;
   InputKind input_kind = InputKind::COMPLETE_RECORD;
-#if defined(PAE_ENABLE_SCHEMA_V09_STREAM_FRAMING)
   FramingStrategy strategy = FramingStrategy::COMPLETE_RECORD;
   std::uint64_t frame_length_bytes = 0U;
   FrozenArray<std::uint8_t> sync_bytes;
@@ -184,7 +161,6 @@ struct FrozenFramingPlan {
   ByteOrder length_field_byte_order = ByteOrder::NOT_APPLICABLE;
   std::uint64_t minimum_frame_length = 0U;
   std::uint64_t maximum_frame_length = 0U;
-#endif
 };
 
 struct FrozenMatcherPlan {
@@ -214,15 +190,11 @@ struct FrozenFieldPlan {
   std::uint64_t bit_offset = 0U;
   std::uint64_t bit_width = 0U;
   std::optional<std::int64_t> signed_constant_value;
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
   std::size_t conversion_index = static_cast<std::size_t>(-1);
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
   std::uint64_t text_min_length = 0U;
   std::uint64_t text_max_length = 0U;
   std::uint64_t allowed_ascii_low = 0U;
   std::uint64_t allowed_ascii_high = 0U;
-#endif
 };
 
 struct FrozenBitContainerPlan {
@@ -239,11 +211,8 @@ struct FrozenIntegrityPlan {
   std::uint64_t range_offset = 0U;
   std::uint64_t range_length = 0U;
   std::uint64_t storage_offset = 0U;
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
   bool range_ends_at_payload = false;
   bool storage_at_payload_end = false;
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V06_CRC_COMPILER)
   std::uint8_t crc_width = 0U;
   std::uint32_t crc_polynomial = 0U;
   std::uint32_t crc_initial_value = 0U;
@@ -251,16 +220,11 @@ struct FrozenIntegrityPlan {
   bool crc_reflect_input = false;
   bool crc_reflect_output = false;
   ByteOrder storage_byte_order = ByteOrder::NOT_APPLICABLE;
-#endif
 };
 
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
 using FrozenBoundedPayloadPlan = BoundedPayloadPlan;
-#endif
 
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
 using FrozenComputedLengthPlan = ComputedLengthPlan;
-#endif
 
 struct FrozenMessagePlan {
   FrozenString id;
@@ -269,12 +233,8 @@ struct FrozenMessagePlan {
   FrozenArray<FrozenMatcherPlan> matchers;
   FrozenArray<FrozenBitContainerPlan> bit_containers;
   std::optional<FrozenIntegrityPlan> integrity;
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
   std::optional<FrozenBoundedPayloadPlan> bounded_payload;
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
   std::optional<FrozenComputedLengthPlan> computed_length;
-#endif
   FrozenArray<FrozenFieldPlan> fields;
 };
 
@@ -321,20 +281,15 @@ struct FieldExecutionPlan {
   std::uint8_t bit_shift = 0U;
   std::uint8_t bit_width = 0U;
   std::int64_t signed_constant_value = 0;
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
   std::size_t conversion_index = static_cast<std::size_t>(-1);
   std::size_t conversion_slot = static_cast<std::size_t>(-1);
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
   std::size_t text_min_length = 0U;
   std::size_t text_max_length = 0U;
   std::uint64_t allowed_ascii_low = 0U;
   std::uint64_t allowed_ascii_high = 0U;
   bool text_encode_input = false;
-#endif
 };
 
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
 struct TextSegmentExecutionPlan {
   TextSegmentKind kind = TextSegmentKind::LITERAL;
   FrozenArray<std::uint8_t> literal;
@@ -347,28 +302,21 @@ struct TextActionExecutionPlan {
   std::size_t min_record_length = 0U;
   std::size_t max_record_length = 0U;
 };
-#endif
 
 struct MessageExecutionPlan {
   std::size_t frame_size = 0U;
   std::size_t required_input_count = 0U;
   std::optional<FrozenIntegrityPlan> integrity;
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
   std::optional<FrozenBoundedPayloadPlan> bounded_payload;
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
   std::optional<FrozenComputedLengthPlan> computed_length;
-#endif
   FrozenArray<FixedByteExecutionPlan> fixed_bytes;
   FrozenArray<BitContainerExecutionPlan> bit_containers;
   FrozenArray<FieldExecutionPlan> fields;
   FrozenArray<std::uint64_t> enum_raw_values;
   FrozenArray<EnumLookupExecutionPlan> enum_lookup_entries;
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
   std::optional<TextActionExecutionPlan> text_decode;
   std::optional<TextActionExecutionPlan> text_encode;
   std::size_t text_decode_field_count = 0U;
-#endif
 };
 
 struct CandidateGroupExecutionPlan {
@@ -380,12 +328,8 @@ struct PipelineExecutionPlan {
   std::size_t framing_profile_index = 0U;
   FrozenArray<std::uint64_t> allowed_message_words;
   FrozenArray<CandidateGroupExecutionPlan> candidate_groups;
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
   FrozenArray<std::size_t> variable_message_indices;
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
   FrozenArray<std::size_t> text_message_indices;
-#endif
 };
 
 struct ExecutionResourceLayout {
@@ -394,9 +338,7 @@ struct ExecutionResourceLayout {
   std::size_t encode_value_index_count = 0U;
   std::size_t encode_presence_word_count = 0U;
   std::size_t bit_container_value_count = 0U;
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
   std::size_t conversion_value_count = 0U;
-#endif
   std::size_t estimated_workspace_bytes = 0U;
 };
 
@@ -416,9 +358,7 @@ class PlanBundle final {
   const FrozenArray<FrozenFramingPlan>& FramingProfiles() const noexcept;
   const FrozenArray<FrozenPipelinePlan>& Pipelines() const noexcept;
   const FrozenArray<FrozenMessagePlan>& Messages() const noexcept;
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
   const FrozenArray<LinearConversionDescriptor>& Conversions() const noexcept;
-#endif
   const ExecutionResourceLayout& GetExecutionResourceLayout() const noexcept;
   const FrozenArray<MessageExecutionPlan>& MessageExecutionPlans() const noexcept;
   const FrozenArray<PipelineExecutionPlan>& PipelineExecutionPlans() const noexcept;
@@ -432,9 +372,7 @@ class PlanBundle final {
              ResourceProfile resource_profile, ResourceRequirements resource_requirements,
              FrozenArray<FrozenFramingPlan> framing_profiles,
              FrozenArray<FrozenPipelinePlan> pipelines, FrozenArray<FrozenMessagePlan> messages,
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
              FrozenArray<LinearConversionDescriptor> conversions,
-#endif
              ExecutionResourceLayout execution_resource_layout,
              FrozenArray<MessageExecutionPlan> message_execution_plans,
              FrozenArray<PipelineExecutionPlan> pipeline_execution_plans,
@@ -448,9 +386,7 @@ class PlanBundle final {
   FrozenArray<FrozenFramingPlan> framing_profiles_;
   FrozenArray<FrozenPipelinePlan> pipelines_;
   FrozenArray<FrozenMessagePlan> messages_;
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
   FrozenArray<LinearConversionDescriptor> conversions_;
-#endif
   ExecutionResourceLayout execution_resource_layout_;
   FrozenArray<MessageExecutionPlan> message_execution_plans_;
   FrozenArray<PipelineExecutionPlan> pipeline_execution_plans_;

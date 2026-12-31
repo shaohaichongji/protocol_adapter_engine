@@ -1,6 +1,5 @@
 #include "decimal_conversion_internal.h"
 
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
 
 #include <algorithm>
 #include <limits>
@@ -176,5 +175,3 @@ bool LinearConversionEqual(const LinearConversionDescriptor& left,
 }
 
 }  // namespace pae::protocol_plan::detail
-
-#endif

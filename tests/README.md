@@ -32,7 +32,9 @@ Codec测试由五个CTest入口组成：主合同、首次Decode分配、首次E
 
 分配门禁在Plan和Workspace创建后，从第一次Codec调用开始统计replaceable `operator new/new[]`（可替换全局new/new[]）；CMake配置阶段另静态拒绝Core源码直接调用`malloc/calloc/realloc/free`。操作计数只存在于测试专用instrumented目标，用于观察字段数、候选组、固定/BYTES字节数和Enum项增长时的访问次数。并发测试允许多个线程共享只读Plan但要求各自使用独立Workspace和输出区，并验证同一Workspace并发复用会被拒绝。这些证据不等于跨Allocator、跨平台、ThreadSanitizer（线程数据竞争检测器）或正式性能结论。
 
-当前公开层的实际命令、工具链、结果和日志边界见
+P1～P3 的构建与矩阵见 [新版验证入口](../docs/engineering/pae-p123.md)。`public_api/` 的故障注入仅链接单独的测试静态目标；`config_frontend_yaml/` 覆盖文件、格式、输入上限和来源位置。
+
+此前各阶段公开层的实际命令、工具链、结果和日志边界见
 [`公开 Codec 验证报告`](../docs/engineering/pae-public-codec-slice-validation.md)及
 [`消费准备 metadata 验证报告`](../docs/engineering/pae-public-consumer-metadata-validation.md)，
 公开 Framer 的候选、consumed/STOP、空推进、Reset、guard、资源和 external consumer 证据见

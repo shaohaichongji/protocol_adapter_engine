@@ -15,7 +15,9 @@
 namespace pae {
 
 namespace detail {
+#if !defined(PAE_ENABLE_PUBLIC_HOST_TEST_HOOKS)
 class HostScopeToken final {};
+#endif
 }  // namespace detail
 
 namespace {
@@ -190,6 +192,7 @@ struct HostEndpoint::Impl final {
     std::unique_ptr<StreamFramer> framer;
     std::unique_ptr<std::uint8_t[]> encode_buffer;
     std::size_t encode_capacity = 0U;
+    std::optional<HostOperationResult> last_operation;
   };
 
   internal::CompiledStateRef state;
@@ -244,6 +247,7 @@ struct HostEndpoint::Impl final {
     } catch (...) {
       channel.faulted = true;
       result.status = HostStatus::CALLBACK_FAILED;
+      result.callback_failure = HostCallbackFailure::OBSERVER;
       result.reset_required = true;
       continue_requested = false;
       return false;
@@ -262,6 +266,7 @@ struct HostEndpoint::Impl final {
     } catch (...) {
       channel.faulted = true;
       result.status = HostStatus::CALLBACK_FAILED;
+      result.callback_failure = HostCallbackFailure::BUSINESS;
       result.reset_required = true;
       continue_requested = false;
       return false;
@@ -281,6 +286,15 @@ struct HostEndpoint::Impl final {
       ++result.decode_successes;
     } else {
       ++result.decode_failures;
+      // 1. 通知观察者前保存失败，后续成功只更新末次状态。
+      auto& failure = result.last_codec_failure.emplace();
+      failure.status = decoded.status;
+      failure.candidate_index = result.candidates - 1U;
+      failure.message_index = decoded.matched_message_index;
+      failure.failed_field_flat_index = decoded.failed_field_flat_index;
+      failure.conversion_error = decoded.conversion_error;
+      failure.required_field_count = decoded.required_field_count;
+      failure.output_tainted = decoded.output_tainted;
       if (result.status == HostStatus::OK) result.status = HostStatus::CODEC_FAILED;
     }
 
@@ -356,11 +370,18 @@ HostObservation HostEndpoint::Observe(const HostChannelHandle& handle) const noe
   const Impl::Channel& channel = impl_->channels[index];
   const Impl::Binding& binding = impl_->bindings[channel.binding_index];
   result.action = binding.action;
+  result.endpoint_key = std::string_view(binding.endpoint.get(), binding.endpoint_size);
+  result.pipeline_index = binding.pipeline_index;
+  result.decode_stream_index = index - binding.first_channel;
+  result.last_operation = channel.last_operation;
   result.generation = channel.generation;
   result.reset_required = channel.faulted;
   result.stream = channel.framer != nullptr;
   if (channel.framer) {
     result.framing = channel.framer->Observe();
+    if (result.framing.status == StreamFramerStatus::OK) {
+      result.buffered_bytes = result.framing.buffered_bytes;
+    }
     if (result.framing.status != StreamFramerStatus::OK) {
       result.status = HostStatus::FRAMING_FAILED;
     }
@@ -385,6 +406,7 @@ HostStatus HostEndpoint::Reset(const HostChannelHandle& handle) noexcept {
   }
   channel.codec->AdvanceViewEpoch();
   ++channel.generation;
+  channel.last_operation.reset();
   channel.faulted = false;
   return HostStatus::OK;
 }
@@ -429,6 +451,7 @@ HostOperationResult HostEndpoint::Decode(const HostChannelHandle& handle, ByteVi
   impl_->DecodeCandidate(this, channel, frame, sink, observer, result);
   result.bytes_consumed = frame.size;
   result.reset_required = channel.faulted;
+  channel.last_operation = result;
   return result;
 }
 
@@ -496,6 +519,7 @@ HostOperationResult HostEndpoint::Push(const HostChannelHandle& handle, ByteView
     result.status = HostStatus::FRAMING_FAILED;
   }
   result.reset_required = channel.faulted;
+  channel.last_operation = result;
   return result;
 }
 
@@ -555,7 +579,17 @@ HostOperationResult HostEndpoint::Encode(const HostChannelHandle& handle, std::s
       MutableByteBuffer{channel.encode_buffer.get(), channel.encode_capacity});
   result.codec_status = encoded.status;
   if (encoded.status != CodecStatus::OK) {
+    // 2. 保留原始失败位置和容量信息，即使没有业务回调也能观察。
+    auto& failure = result.last_codec_failure.emplace();
+    failure.status = encoded.status;
+    failure.message_index = message_index;
+    failure.failed_value_index = encoded.failed_value_index;
+    failure.failed_field_flat_index = encoded.failed_field_flat_index;
+    failure.conversion_error = encoded.conversion_error;
+    failure.required_size = encoded.required_size;
+    failure.bytes_written = encoded.bytes_written;
     result.status = HostStatus::CODEC_FAILED;
+    channel.last_operation = result;
     return result;
   }
   result.status = HostStatus::OK;
@@ -568,6 +602,7 @@ HostOperationResult HostEndpoint::Encode(const HostChannelHandle& handle, std::s
   bool continue_requested = true;
   impl_->InvokeBusiness(this, channel, output, sink, result, continue_requested);
   result.reset_required = channel.faulted;
+  channel.last_operation = result;
   return result;
 }
 
@@ -802,7 +837,7 @@ HostEndpointCreateResult CreateHostEndpoint(const CompiledProtocol& compiled,
 }
 
 #if defined(PAE_ENABLE_PUBLIC_HOST_TEST_HOOKS)
-bool detail::HostEndpointTestAccess::SetGeneration(HostEndpoint& host,
+bool detail::HostScopeToken::SetGeneration(HostEndpoint& host,
                                                    const HostChannelHandle& handle,
                                                    std::uint64_t generation) noexcept {
   if (!host.impl_ || !handle.assigned_) return false;

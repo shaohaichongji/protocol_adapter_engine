@@ -17,7 +17,6 @@ class HostEndpoint;
 
 namespace detail {
 class HostScopeToken;
-class HostEndpointTestAccess;
 }  // namespace detail
 
 enum class HostAction { DECODE, ENCODE };
@@ -88,7 +87,7 @@ class PAE_API HostChannelHandle final {
   bool assigned_ = false;
 
   friend class HostEndpoint;
-  friend class detail::HostEndpointTestAccess;
+  friend class detail::HostScopeToken;
 };
 
 struct HostFindResult {
@@ -133,6 +132,22 @@ struct HostOutputSink {
   void* context = nullptr;
 };
 
+struct HostCodecFailure {
+  CodecStatus status = CodecStatus::INVALID_ARGUMENT;
+  std::optional<std::size_t> candidate_index;  // 本批从 0 起，Encode 无候选。
+  // Decode 唯一匹配的消息或 Encode 请求的消息。
+  std::optional<std::size_t> message_index;
+  std::optional<std::size_t> failed_field_flat_index;
+  std::optional<std::size_t> failed_value_index;
+  ConversionError conversion_error = ConversionError::NONE;
+  std::size_t required_field_count = 0U;
+  bool output_tainted = false;
+  std::size_t required_size = 0U;
+  std::size_t bytes_written = 0U;
+};
+
+enum class HostCallbackFailure { NONE, OBSERVER, BUSINESS };
+
 struct HostOperationResult {
   HostStatus status = HostStatus::INVALID_ARGUMENT;
   std::uint64_t generation = 0U;
@@ -151,6 +166,9 @@ struct HostOperationResult {
   bool framing_attempted = false;
   StreamSubmitResult framing;
   bool reset_required = false;
+  // status 汇总本次调用，codec_attempted 为真时 codec_status 表示末次尝试。
+  std::optional<HostCodecFailure> last_codec_failure;
+  HostCallbackFailure callback_failure = HostCallbackFailure::NONE;
 };
 
 struct HostObservation {
@@ -160,6 +178,13 @@ struct HostObservation {
   bool reset_required = false;
   bool stream = false;
   StreamFramerObservation framing;
+  // 仅成功观察时读取绑定，键借用至 HostEndpoint 销毁。
+  std::string_view endpoint_key;
+  std::size_t pipeline_index = 0U;
+  std::size_t decode_stream_index = 0U;
+  std::optional<std::size_t> buffered_bytes;
+  // 当前代次最近一次进入 Codec 或 Framer 的调用，尚未执行时为空。
+  std::optional<HostOperationResult> last_operation;
 };
 
 struct HostEndpointCreateResult;
@@ -199,7 +224,7 @@ class PAE_API HostEndpoint final {
   std::unique_ptr<Impl> impl_;
 
   friend struct HostEndpointCreateResult;
-  friend class detail::HostEndpointTestAccess;
+  friend class detail::HostScopeToken;
   friend PAE_API HostEndpointCreateResult CreateHostEndpoint(const CompiledProtocol&,
                                                              const HostBindingSpec*, std::size_t,
                                                              const HostLimits&) noexcept;

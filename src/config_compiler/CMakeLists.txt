@@ -7,6 +7,19 @@ add_library(
     STATIC
         config_compiler.cpp
         config_compiler.h
+        ascii_message.cpp
+        binary_fields.cpp
+        budget_internal.h
+        compiler_diagnostic.cpp
+        compiler_diagnostic_internal.h
+        domain_validation.cpp
+        message_parser_internal.h
+        plan_assembly.cpp
+        resource_budget.cpp
+        schema_parser.cpp
+        schema_parser_internal.h
+        schema_reader.cpp
+        schema_reader_internal.h
         plan_snapshot.cpp
         schema_ir.h
         protocol_metadata.cpp

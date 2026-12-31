@@ -24,12 +24,10 @@ struct ResourceProfileLimits {
   std::size_t max_total_enum_entries = 0U;
   std::size_t max_session_memory_bytes = 0U;
   std::size_t max_plan_memory_bytes = 0U;
-#if defined(PAE_ENABLE_SCHEMA_V09_STREAM_FRAMING)
   std::size_t max_submit_bytes = 0U;
   std::size_t max_frames_per_submit = 0U;
   std::size_t max_sync_bytes = 0U;
   std::size_t max_framer_work_units = 0U;
-#endif
 };
 
 inline constexpr ResourceProfileLimits kDesktopResourceProfileLimits{64U * 1024U,
@@ -44,13 +42,11 @@ inline constexpr ResourceProfileLimits kDesktopResourceProfileLimits{64U * 1024U
                                                                      65536U,
                                                                      512U * 1024U,
                                                                      128U * 1024U * 1024U
-#if defined(PAE_ENABLE_SCHEMA_V09_STREAM_FRAMING)
                                                                      ,
                                                                      1024U * 1024U,
                                                                      1024U,
                                                                      16U,
                                                                      4U * 1024U * 1024U
-#endif
 };
 inline constexpr ResourceProfileLimits kConstrainedResourceProfileLimits{4U * 1024U,
                                                                          8U,
@@ -64,13 +60,11 @@ inline constexpr ResourceProfileLimits kConstrainedResourceProfileLimits{4U * 10
                                                                          4096U,
                                                                          128U * 1024U,
                                                                          8U * 1024U * 1024U
-#if defined(PAE_ENABLE_SCHEMA_V09_STREAM_FRAMING)
                                                                          ,
                                                                          64U * 1024U,
                                                                          64U,
                                                                          8U,
                                                                          256U * 1024U
-#endif
 };
 
 inline constexpr std::size_t kV01MaxPlanMemoryHardLimit = 256U * 1024U * 1024U;
@@ -87,12 +81,9 @@ constexpr const ResourceProfileLimits* GetResourceProfileLimits(ResourceProfile 
 
 enum class InputKind {
   COMPLETE_RECORD,
-#if defined(PAE_ENABLE_SCHEMA_V09_STREAM_FRAMING)
   STREAM_CHUNK,
-#endif
 };
 
-#if defined(PAE_ENABLE_SCHEMA_V09_STREAM_FRAMING)
 inline constexpr std::size_t kMaxStreamFrameBytesHardLimit = 1024U * 1024U;
 inline constexpr std::size_t kMaxStreamSubmitBytesHardLimit = 4U * 1024U * 1024U;
 inline constexpr std::size_t kMaxStreamFramesPerSubmitHardLimit = 4096U;
@@ -105,11 +96,8 @@ enum class FramingStrategy {
   FIXED_LENGTH,
   SYNC_FIXED_LENGTH,
   SYNC_LENGTH_FIELD,
-#if defined(PAE_ENABLE_SCHEMA_V11_ASCII_STREAM_FRAMING)
   ASCII_CRLF,
-#endif
 };
-#endif
 
 enum class MatcherKind {
   FRAME_LENGTH_EQUALS,
@@ -128,17 +116,13 @@ enum class WireCodec {
   UNSIGNED_INTEGER,
   BYTES,
   BITFIELD,
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
   ASCII_TEXT,
-#endif
 };
 
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
 enum class TextSegmentKind {
   LITERAL,
   FIELD,
 };
-#endif
 
 enum class BitNumbering {
   LSB0,
@@ -154,20 +138,14 @@ enum class ByteOrder {
 enum class EncodeSource {
   INPUT,
   CONSTANT,
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
   COMPUTED,
-#endif
 };
 
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
 enum class ComputedLengthScope {
   FRAME,
   REGION,
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
   PAYLOAD,
-#endif
 };
-#endif
 
 enum class UnknownEnumPolicy {
   REJECT,
@@ -176,9 +154,7 @@ enum class UnknownEnumPolicy {
 
 enum class IntegrityAlgorithm {
   SUM8,
-#if defined(PAE_ENABLE_SCHEMA_V06_CRC_COMPILER)
   CRC,
-#endif
 };
 
 struct ResourceRequirements {
@@ -191,23 +167,14 @@ struct ResourceRequirements {
   std::size_t total_enum_entry_count = 0U;
   std::size_t total_bit_container_count = 0U;
   std::size_t total_integrity_rule_count = 0U;
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
   std::size_t total_computed_length_count = 0U;
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
   std::size_t total_conversion_count = 0U;
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V09_STREAM_FRAMING)
   std::size_t max_stream_frame_bytes = 0U;
   std::size_t max_sync_bytes = 0U;
   std::size_t max_framing_buffer_bytes = 0U;
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
   std::size_t total_text_segment_count = 0U;
-#endif
 };
 
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
 inline constexpr std::size_t kDecimalCoefficientWordCount = 8U;
 
 struct SignedCoefficient256 {
@@ -225,7 +192,6 @@ struct LinearConversionDescriptor {
   SignedCoefficient256 scale_coefficient;
   SignedCoefficient256 bias_coefficient;
 };
-#endif
 
 struct PlanMemoryReport {
   std::size_t object_bytes = 0U;

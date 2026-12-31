@@ -13,14 +13,19 @@ endif()
 
 add_library(pae_yaml_frontend STATIC frontend.cpp public_facade.cpp)
 add_library(PAE::yaml_frontend ALIAS pae_yaml_frontend)
-target_compile_features(pae_yaml_frontend PUBLIC cxx_std_17)
+if(NOT pae_legacy)
+  target_sources(pae_yaml_frontend PRIVATE protocol_loader.cpp)
+  target_link_libraries(pae_yaml_frontend PUBLIC PAE::pae)
+endif()
+target_compile_features(pae_yaml_frontend PUBLIC cxx_std_${CMAKE_CXX_STANDARD})
 if(MSVC)
   target_compile_options(pae_yaml_frontend PRIVATE /utf-8)
 endif()
 target_include_directories(
   pae_yaml_frontend
+  PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
   PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/public>
     $<INSTALL_INTERFACE:include>
 )

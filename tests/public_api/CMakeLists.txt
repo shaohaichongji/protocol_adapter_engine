@@ -1,17 +1,14 @@
 add_executable(pae_public_api_tests public_api_tests.cpp)
 target_link_libraries(pae_public_api_tests PRIVATE PAE::pae)
-target_include_directories(pae_public_api_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/public_api")
 
 add_executable(pae_public_codec_tests public_codec_tests.cpp)
-target_link_libraries(pae_public_codec_tests PRIVATE PAE::pae)
-target_include_directories(pae_public_codec_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/public_api")
+target_link_libraries(pae_public_codec_tests PRIVATE pae_api_instrumented)
 
 add_executable(pae_public_consumer_metadata_tests public_consumer_metadata_tests.cpp)
 target_link_libraries(pae_public_consumer_metadata_tests PRIVATE PAE::pae)
 
 add_executable(pae_public_physical_query_tests public_physical_query_tests.cpp)
-target_link_libraries(pae_public_physical_query_tests PRIVATE PAE::pae)
-target_include_directories(pae_public_physical_query_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/public_api")
+target_link_libraries(pae_public_physical_query_tests PRIVATE pae_api_instrumented)
 
 add_executable(pae_public_ascii_facts_tests public_ascii_facts_tests.cpp)
 target_link_libraries(pae_public_ascii_facts_tests PRIVATE PAE::pae)
@@ -20,8 +17,7 @@ add_executable(pae_public_stream_framer_tests public_stream_framer_tests.cpp)
 target_link_libraries(pae_public_stream_framer_tests PRIVATE PAE::pae)
 
 add_executable(pae_public_host_endpoint_tests public_host_endpoint_tests.cpp)
-target_link_libraries(pae_public_host_endpoint_tests PRIVATE PAE::pae)
-target_include_directories(pae_public_host_endpoint_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/public_api")
+target_link_libraries(pae_public_host_endpoint_tests PRIVATE pae_api_instrumented)
 
 add_executable(
     pae_public_header_compile_tests
@@ -138,3 +134,15 @@ set_tests_properties(
     pae.public_api.host_endpoint
     PROPERTIES LABELS "public_api;host;stream_framer;codec;offline" TIMEOUT 180
 )
+
+if(NOT pae_legacy)
+    add_executable(pae_public_binding_tests public_binding_tests.cpp)
+    target_link_libraries(pae_public_binding_tests PRIVATE PAE::pae)
+    add_test(NAME pae.public_api.binding_and_snapshot COMMAND pae_public_binding_tests
+        "${PROJECT_SOURCE_DIR}/examples/config/synthetic_lab_exchange_slice.pae.json"
+        "${PROJECT_SOURCE_DIR}/examples/config/synthetic_int64_slice.pae.json"
+        "${PROJECT_SOURCE_DIR}/examples/config/synthetic_decimal_compile_slice.pae.json")
+    set_tests_properties(pae.public_api.binding_and_snapshot PROPERTIES
+        LABELS "public_api;binding;snapshot" TIMEOUT 60)
+    target_sources(pae_public_header_compile_tests PRIVATE header_binding.cpp header_diagnostic.cpp)
+endif()

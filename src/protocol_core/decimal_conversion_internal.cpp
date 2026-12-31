@@ -1,6 +1,5 @@
 #include "decimal_conversion_internal.h"
 
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
 
 #include <algorithm>
 #include <array>
@@ -298,5 +297,3 @@ bool DecimalEqual(Decimal64 left, Decimal64 right) noexcept {
 }
 
 }  // namespace pae::protocol_core::detail
-
-#endif

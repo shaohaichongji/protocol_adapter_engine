@@ -4,6 +4,9 @@
 
 ## 阅读入口与职责
 
+- [learning_workbench](learning_workbench/README.md)：C++20 综合入口；加载、绑定、编解码、快照、半包与 Reset。无 Qt、无设备。
+- [host_endpoint](host_endpoint/README.md)：`PAE::pae` 的同步回调和未消费后缀示例。
+
 - [`getting_started`](getting_started/README.md)：建议第一个运行的最小 installed-SDK consumer；只用公开
   Compiler/Codec API，把手写 Binary 字节 `AA 00 07` Decode 为 `fixed_payload=7`，再从类型化输入
   Encode 回同一独立预期。它不是综合能力或发布验证程序。
@@ -18,7 +21,7 @@
   成功交付、Reset 后重新 Find。其 callback 输出是借用数据，不是 Transport 发送。
 - [`public_api_compile`](public_api_compile/)：独立 CMake consumer，演示以 `PAE_SOURCE_DIR` 引入源码树，
   只执行配置编译和通用 metadata 查询；它不替代 Codec 示例。
-- `ascii_text/`、`ascii_stream_framing/`、`stream_framing/`、`host_endpoint/` 和
+- `ascii_text/`、`ascii_stream_framing/`、`stream_framing/` 和
   `business_embedding/` 是内部能力或消费侧的工程示例，不是推荐给外部消费者的稳定 SDK 接入面。
 - 配置样例集中在 `config/`。先读 [`../include/README.md`](../include/README.md)理解公开边界；
   建议按 [`协议配置入门`](../docs/guides/04-协议配置入门.md) 的“固定 Binary → ASCII → 长度/校验

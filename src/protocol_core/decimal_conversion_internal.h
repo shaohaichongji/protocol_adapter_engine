@@ -7,7 +7,6 @@
 
 namespace pae::protocol_core::detail {
 
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
 enum class DecimalArithmeticStatus {
   OK,
   DECIMAL_SCALE_OUT_OF_RANGE,
@@ -26,6 +25,5 @@ enum class DecimalArithmeticStatus {
     std::size_t byte_width, std::uint64_t& raw_bits) noexcept;
 
 [[nodiscard]] bool DecimalEqual(Decimal64 left, Decimal64 right) noexcept;
-#endif
 
 }  // namespace pae::protocol_core::detail

@@ -1,7 +1,9 @@
 # PAE experimental public headers
 
-2026-09-14 起，`include/pae/` 按已确认的首片契约承载 experimental `0.x` C++17 公开接口；
+`include/pae/` 承载实验性 0.2.0 C++20 公开接口；
 这不代表 API 已冻结或形成兼容承诺。
+
+首次上手从 [学习工作台](../examples/learning_workbench/README.md) 开始。`pae/binding.h` 负责按标识绑定和按需复制快照，`pae/diagnostic.h` 按需解释失败。可选 `pae/protocol_loader.h` 随 YAML 组件安装。
 
 推荐按需阅读：`pae/version.h`（公开版本）→ `pae/compiler.h`（编译入口与 owner 生命周期）→
 `pae/protocol_description.h`（通用及消费准备 metadata）→ `pae/codec.h`（完整记录执行）→
@@ -18,7 +20,7 @@
 - `pae/host_endpoint.h` 提供不可变 `endpoint_key + action + pipeline` 绑定、scope/channel/generation
   Handle、`Find`/`Observe`/`Reset`、完整记录 Decode、流式 Push/Continue、调用期 Message selector
   Encode、同步 observer/business callback 和分项资源报告；
-- 只链接单一 CMake target `PAE::pae`；
+- 严格 JSON 只需 `PAE::pae`；文件加载与 YAML 作者入口还需 `PAE::yaml_frontend`；
 - metadata 返回的 `std::string_view` 是借用 view，owner 销毁、move-assignment 或替换后失效；owner
   移动后重新取得 view；
 - Decode record/field view 借用 Codec 实例，下一次成功取得执行 guard 的 Decode/Encode、Codec move
@@ -36,10 +38,10 @@
   Socket、串口或其他 Transport 已发送；
 - 物理描述以 `protocol_description.h` 和 `compiler.h` 当前查询接口及支持域为准，不等于暴露整个私有 Plan；不提供 C ABI 或稳定跨版本/跨编译器 ABI 承诺。
 
-当前 Stage 1 构建支持 Schema 0.1～0.11；公开头布局不受仓库内部
+新 SDK 完整构建支持 Schema 0.1～0.11；公开头布局不受仓库内部
 `PAE_ENABLE_SCHEMA_*` 功能宏影响。
 
-阶段 1/1B 已完成授权范围实现。现有验证报告记录 Windows x64 Debug/Release 的 public API CTest
+以下是历史阶段 1/1B 的事实，不能替代本轮验证。现有验证报告记录 Windows x64 Debug/Release 的 public API CTest
 各 5/5、metadata 直测各 21/21、Codec facade 直测各 57/57，以及 metadata 驱动示例通过：
 
 - [公开 Codec 设计](../docs/engineering/pae-public-codec-slice-design.md)与

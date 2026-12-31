@@ -1,6 +1,14 @@
 set(
     pae_protocol_core_slice_sources
         complete_record_codec.cpp
+        record_counts_internal.h
+        record_bytes_internal.h
+        record_match_internal.h
+        record_match.cpp
+        record_integrity_internal.h
+        record_integrity.cpp
+        record_fields_internal.h
+        record_fields.cpp
         complete_record_codec.h
         decimal_conversion_internal.cpp
         decimal_conversion_internal.h
@@ -27,7 +35,7 @@ function(pae_configure_protocol_core_slice target_name)
             pae::project_options
     )
 
-    target_compile_features(${target_name} PUBLIC cxx_std_17)
+    target_compile_features(${target_name} PUBLIC cxx_std_${CMAKE_CXX_STANDARD})
 
     set_target_properties(
         ${target_name}

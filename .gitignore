@@ -32,3 +32,7 @@ Thumbs.db
 /local_private/
 /testdata/private/
 /spikes/json_parser/results/generated/
+
+# 可重建的本地 SDK；未验收前仅使用 candidate。
+/sdk/candidate/
+/sdk/current/

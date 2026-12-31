@@ -2,7 +2,11 @@
 
 此目录集中本机可用的 PAE SDK 和配套 Lab，不是正式对外发布目录。导航纳入版本控制，`sdk/`、`lab/`、`evidence/` 中本地产物被 Git 忽略；仅 clone 仓库不会自动获得这些产物。
 
-## 当前首选：adeae30 Windows x64 本地体验包
+## 新的独立 SDK 验收入口
+
+PAE 0.2.0 在仓库根的 `sdk/candidate/`，**不在** `deliverables/sdk/`。默认 v143、C++20、DLL；先看 [接入说明](../docs/sdk/README.md) 与 [P1～P3](../docs/engineering/pae-p123.md)。自动验证的本机收据在 `evidence/pae_p123_20261231/`。未晋升 current；以下均是旧工具链的历史交付。
+
+## 旧 Lab 首选：adeae30 Windows x64 本地体验包
 
 完整包位于 `sdk/adeae30-experience/PAE-Lab-Windows-x64-adeae30.zip`，旁边的 `ZIP.sha256` 可核对压缩包；同目录保留解压前的完整包目录。解压后从包根 `README.md` 开始，默认直接运行 `lab/pae_protocol_lab_ui.exe`。五个 SDK 与一个 Lab static Release 部署使用固定产品源码 `adeae30d942ba42cc518c244c220730b7e462d2c`；SDK 文档另经 `experience-sdk-docs/1` 投影，二者不是同一身份。归集和解压后验证见[体验包验证](../docs/engineering/experience-bundle-validation-20260927.md)。
 

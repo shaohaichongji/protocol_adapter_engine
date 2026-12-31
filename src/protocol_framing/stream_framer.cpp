@@ -52,10 +52,8 @@ bool StreamFramingWorkspace::HasInternalWork() const noexcept {
 }
 
 bool StreamFramingWorkspace::HasHalfFrame() const noexcept {
-#if defined(PAE_ENABLE_SCHEMA_V11_ASCII_STREAM_FRAMING)
   if (state_ == State::COLLECT_ASCII) return buffered_size_ != 0U;
   if (state_ == State::DISCARD_UNTIL_CRLF) return true;
-#endif
   if (state_ == State::COLLECT_FIXED || state_ == State::COLLECT_DECLARED ||
       state_ == State::READ_LENGTH) {
     return buffered_size_ != 0U;
@@ -73,13 +71,11 @@ void StreamFramingWorkspace::ResetCandidate() noexcept {
   compact_start_ = 0U;
   compact_size_ = 0U;
   compact_moved_ = 0U;
-#if defined(PAE_ENABLE_SCHEMA_V11_ASCII_STREAM_FRAMING)
   previous_was_cr_ = false;
   if (framing_->strategy == protocol_plan::FramingStrategy::ASCII_CRLF) {
     state_ = State::COLLECT_ASCII;
     return;
   }
-#endif
   state_ = framing_->strategy == protocol_plan::FramingStrategy::FIXED_LENGTH ? State::COLLECT_FIXED
                                                                               : State::SEARCH_SYNC;
   if (state_ == State::COLLECT_FIXED) {
@@ -96,11 +92,9 @@ StreamFramingObservation StreamFramingWorkspace::Observe() const noexcept {
   if (state_ == State::DELIVER_PENDING) {
     observation.phase = StreamFramingPhase::DELIVERY_PENDING;
   }
-#if defined(PAE_ENABLE_SCHEMA_V11_ASCII_STREAM_FRAMING)
   else if (state_ == State::DISCARD_UNTIL_CRLF) {
     observation.phase = StreamFramingPhase::DISCARDING_UNTIL_CRLF;
   }
-#endif
   observation.buffered_bytes = buffered_size_;
   observation.has_internal_work = HasInternalWork();
   observation.effective_max_submit_bytes = max_submit_bytes_;
@@ -113,9 +107,7 @@ WorkspaceCreateResult CreateStreamFramingWorkspace(
     const FramingLimitOverrides& overrides) noexcept {
   WorkspaceCreateResult result;
   if ((plan.SchemaVersion() != "0.9"
-#if defined(PAE_ENABLE_SCHEMA_V11_ASCII_STREAM_FRAMING)
        && plan.SchemaVersion() != "0.11"
-#endif
        ) ||
       pipeline_index >= plan.Pipelines().size()) {
     return result;
@@ -143,10 +135,8 @@ WorkspaceCreateResult CreateStreamFramingWorkspace(
   const std::uint64_t frame_capacity64 =
       framing.strategy == protocol_plan::FramingStrategy::SYNC_LENGTH_FIELD
           ? framing.maximum_frame_length
-#if defined(PAE_ENABLE_SCHEMA_V11_ASCII_STREAM_FRAMING)
       : framing.strategy == protocol_plan::FramingStrategy::ASCII_CRLF
           ? framing.maximum_frame_length
-#endif
           : framing.frame_length_bytes;
   if (!valid || frame_capacity64 == 0U ||
       frame_capacity64 > protocol_plan::kMaxStreamFrameBytesHardLimit ||
@@ -189,9 +179,7 @@ SubmitResult PushStreamChunk(const protocol_plan::PlanBundle& plan,
     return result;
   }
   if ((plan.SchemaVersion() != "0.9"
-#if defined(PAE_ENABLE_SCHEMA_V11_ASCII_STREAM_FRAMING)
        && plan.SchemaVersion() != "0.11"
-#endif
        ) ||
       pipeline_index >= plan.Pipelines().size()) {
     result.api_status = SubmitApiStatus::INVALID_PLAN;
@@ -248,7 +236,6 @@ SubmitResult PushStreamChunk(const protocol_plan::PlanBundle& plan,
       continue;
     }
 
-#if defined(PAE_ENABLE_SCHEMA_V11_ASCII_STREAM_FRAMING)
     if (state == State::COLLECT_ASCII) {
       if (input_index == input.size) break;
       if (!charge(2U)) return budget_stop();
@@ -290,7 +277,6 @@ SubmitResult PushStreamChunk(const protocol_plan::PlanBundle& plan,
       }
       continue;
     }
-#endif
 
     if (state == State::COPY_SYNC) {
       while (workspace.copy_sync_index_ < workspace.framing_->sync_bytes.size()) {

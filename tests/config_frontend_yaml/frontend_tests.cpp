@@ -1,5 +1,6 @@
 #include <array>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -21,7 +22,9 @@ void Check(bool condition, const char* name) {
 }
 
 std::string Read(const std::string& relative) {
-  std::ifstream input(std::string(PAE_TEST_SOURCE) + "/" + relative, std::ios::binary);
+  // CMake 提供 UTF-8 源码根，在中文工作区也通过平台原生路径读取夹具。
+  const auto root = std::filesystem::u8path(PAE_TEST_SOURCE);
+  std::ifstream input(root / relative, std::ios::binary);
   return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
 }
 

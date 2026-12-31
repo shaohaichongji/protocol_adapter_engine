@@ -3,8 +3,7 @@ project(PaeYamlSdkConsumer LANGUAGES CXX)
 
 if(DEFINED PAE_SOURCE_DIR)
     set(PAE_BUILD_TESTING OFF)
-    set(PAE_BUILD_PUBLIC_API_STAGE1 ON)
-    set(PAE_BUILD_YAML_FRONTEND ON)
+    set(PAE_ENABLE_YAML ON)
     add_subdirectory("${PAE_SOURCE_DIR}" pae-source)
 else()
     find_package(PAE CONFIG REQUIRED COMPONENTS yaml_frontend)
@@ -12,7 +11,7 @@ endif()
 
 add_executable(pae_yaml_sdk_consumer main.cpp)
 target_link_libraries(pae_yaml_sdk_consumer PRIVATE PAE::pae PAE::yaml_frontend)
-target_compile_features(pae_yaml_sdk_consumer PRIVATE cxx_std_17)
+target_compile_features(pae_yaml_sdk_consumer PRIVATE cxx_std_20)
 
 get_target_property(pae_yaml_sdk_pae_type PAE::pae TYPE)
 if(pae_yaml_sdk_pae_type STREQUAL "SHARED_LIBRARY")

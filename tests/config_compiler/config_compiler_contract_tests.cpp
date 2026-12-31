@@ -1796,7 +1796,9 @@ void RunUnicodeStringLengthCases(TestRunner& runner, const std::string& minimal_
   const std::string original = "\"display_name\": \"最小完整记录协议\"";
 
   std::string valid_unicode = minimal_json;
-  const std::string valid_replacement = "\"display_name\": \"" + RepeatUtf8(u8"协", 100U) + "\"";
+  // “协”的 UTF-8 原始字节。这里验证的是严格 JSON 的字节数，不依赖 char8_t 转换。
+  constexpr std::string_view kThreeBytes = "\xE5\x8D\x8F";
+  const std::string valid_replacement = "\"display_name\": \"" + RepeatUtf8(kThreeBytes, 100U) + "\"";
   if (!ReplaceOnce(valid_unicode, original, valid_replacement)) {
     runner.Fail("structural_unicode_scalar_length_valid",
                 "test mutation root display_name token was not found");
@@ -1812,7 +1814,7 @@ void RunUnicodeStringLengthCases(TestRunner& runner, const std::string& minimal_
 
   std::string oversized_unicode = minimal_json;
   const std::string oversized_replacement =
-      "\"display_name\": \"" + RepeatUtf8(u8"协", 257U) + "\"";
+      "\"display_name\": \"" + RepeatUtf8(kThreeBytes, 257U) + "\"";
   if (!ReplaceOnce(oversized_unicode, original, oversized_replacement)) {
     runner.Fail("structural_unicode_scalar_length_exceeded",
                 "test mutation root display_name token was not found");

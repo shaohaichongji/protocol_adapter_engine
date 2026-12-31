@@ -1,3 +1,5 @@
 #include <pae/version.h>
 
-int HeaderVersionCompiles() { return pae::kPublicApiVersion.empty() ? 1 : 0; }
+int HeaderVersionCompiles() {
+  return !pae::kPublicApiVersion.empty() && pae::LibraryVersion() == pae::kPublicApiVersion ? 0 : 1;
+}

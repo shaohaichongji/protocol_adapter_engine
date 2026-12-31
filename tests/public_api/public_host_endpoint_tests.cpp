@@ -340,7 +340,7 @@ void CheckCompleteRecordAndHandles(Runner& runner, pae::CompiledProtocol compile
   runner.Check(host.Observe(expired).status == pae::HostStatus::EXPIRED_HANDLE,
                "destroyed_owner_handle_expired");
 
-  runner.Check(pae::detail::HostEndpointTestAccess::SetGeneration(
+  runner.Check(pae::detail::HostScopeToken::SetGeneration(
                    host, fresh.handle, (std::numeric_limits<std::uint64_t>::max)()),
                "generation_test_hook");
   const auto exhausted = host.Find("record", pae::HostAction::DECODE);
@@ -428,6 +428,8 @@ void CheckBinaryStreamAndEncode(Runner& runner, pae::CompiledProtocol& compiled)
   const std::array<std::uint8_t, 3U> one{{0xAAU, 0x00U, 0x03U}};
   const auto other = host.Push(rx2.handle, Bytes(one), Sink(isolated), Observer(isolated));
   runner.Check(fault.status == pae::HostStatus::CALLBACK_FAILED && fault.bytes_consumed == 3U &&
+                   fault.callback_failure == pae::HostCallbackFailure::OBSERVER &&
+                   host.Observe(rx.handle).reset_required &&
                    fault.observer_callbacks_returned == 0U &&
                    fault.business_callbacks_returned == 0U && fault.reset_required &&
                    host.Push(rx.handle, Bytes(one), Sink(isolated)).status ==
@@ -443,6 +445,8 @@ void CheckBinaryStreamAndEncode(Runner& runner, pae::CompiledProtocol& compiled)
   business_fault.business_throws = true;
   const auto business = host.Push(rx.handle, Bytes(one), Sink(business_fault));
   runner.Check(business.status == pae::HostStatus::CALLBACK_FAILED &&
+                   business.callback_failure == pae::HostCallbackFailure::BUSINESS &&
+                   business.codec_status == pae::CodecStatus::OK && !business.last_codec_failure &&
                    business.business_callbacks_returned == 0U && business.reset_required,
                "business_exception_requires_target_reset");
   runner.Check(host.Reset(rx.handle) == pae::HostStatus::OK, "business_fault_reset");
@@ -450,6 +454,14 @@ void CheckBinaryStreamAndEncode(Runner& runner, pae::CompiledProtocol& compiled)
 
   const std::array<pae::EncodeValue, 1U> values{{pae::EncodeValue::UInt64({0U, 0U}, 7U)}};
   Capture encoded;
+  const auto wrong_value = pae::EncodeValue::Int64({0U, 0U}, 13);
+  const auto rejected = host.Encode(tx.handle, 0U, &wrong_value, 1U, Sink(encoded));
+  const auto& failure = rejected.last_codec_failure;
+  runner.Check(rejected.status == pae::HostStatus::CODEC_FAILED && failure &&
+                   failure->status == pae::CodecStatus::TYPE_MISMATCH &&
+                   failure->message_index == 0U && failure->failed_field_flat_index == 0U &&
+                   !failure->candidate_index && rejected.business_callbacks_returned == 0U,
+               "encode_preserves_codec_field_failure");
   const auto encode = host.Encode(tx.handle, 0U, values.data(), values.size(), Sink(encoded));
   runner.Check(encode.status == pae::HostStatus::OK && encode.bytes_produced == 3U &&
                    encoded.byte_count == 3U && encoded.bytes[0] == 0xAAU &&
@@ -499,6 +511,36 @@ void CheckAsciiStream(Runner& runner, pae::CompiledProtocol& compiled) {
                    capture.business_calls == 2U && capture.observer_calls == 2U,
                "ascii_split_crlf_and_glued_records");
 
+  Capture mixed_capture;
+  const auto mixed = created.host->Push(rx.handle, Bytes("ONLY\r\nBAD\r\nONLY\r\n"),
+                                        Sink(mixed_capture));
+  const auto snapshot = created.host->Observe(rx.handle);
+  runner.Check(mixed.status == pae::HostStatus::CODEC_FAILED && mixed.codec_attempted &&
+                   mixed.codec_status == pae::CodecStatus::OK && mixed.decode_attempts == 3U &&
+                   mixed.decode_successes == 2U && mixed.decode_failures == 1U &&
+                   mixed.business_callbacks_returned == 2U && mixed.last_codec_failure &&
+                   mixed.last_codec_failure->candidate_index == 1U &&
+                   mixed.last_codec_failure->status != pae::CodecStatus::OK &&
+                   snapshot.last_operation && snapshot.last_operation->last_codec_failure &&
+                   snapshot.last_operation->last_codec_failure->candidate_index == 1U,
+               "mixed_batch_keeps_middle_failure_after_final_success");
+
+  const auto partial = created.host->Push(rx.handle, Bytes("ON"), Sink(mixed_capture));
+  const auto pending = created.host->Observe(rx.handle);
+  runner.Check(partial.status == pae::HostStatus::OK && pending.endpoint_key == "ascii" &&
+                   pending.pipeline_index == 0U && pending.decode_stream_index == 0U &&
+                   pending.buffered_bytes == 2U && pending.last_operation &&
+                   !pending.last_operation->codec_attempted && !pending.reset_required &&
+                   created.host->Reset(rx.handle) == pae::HostStatus::OK,
+               "partial_record_snapshot_and_reset");
+  const auto stale = created.host->Observe(rx.handle);
+  rx = created.host->Find("ascii", pae::HostAction::DECODE);
+  const auto fresh = created.host->Observe(rx.handle);
+  runner.Check(stale.status == pae::HostStatus::STALE_HANDLE && !stale.last_operation &&
+                   fresh.status == pae::HostStatus::OK && fresh.buffered_bytes == 0U &&
+                   !fresh.last_operation && fresh.generation != pending.generation,
+               "reset_clears_partial_record_and_operation");
+
   Capture observer_stop;
   observer_stop.observer_stop = true;
   const auto observed_stop = created.host->Push(rx.handle, Bytes("ONLY\r\nONLY\r\n"),
@@ -508,12 +550,19 @@ void CheckAsciiStream(Runner& runner, pae::CompiledProtocol& compiled) {
                    observed_stop.business_callbacks_returned == 1U &&
                    observed_stop.framing.stop_reason == pae::StreamFramerStopReason::SINK_STOP,
                "observer_stop_delivers_current_success_once");
+  const auto stopped = created.host->Observe(rx.handle);
+  runner.Check(stopped.last_operation && stopped.last_operation->bytes_consumed == 6U &&
+                   stopped.buffered_bytes == 0U && !stopped.framing.has_internal_work,
+               "unconsumed_suffix_stays_with_caller");
   Capture observer_failure_stop;
   observer_failure_stop.observer_stop = true;
   const auto failure_stop =
       created.host->Push(rx.handle, Bytes("BAD\r\nONLY\r\n"), Sink(observer_failure_stop),
                          Observer(observer_failure_stop));
   runner.Check(failure_stop.status == pae::HostStatus::CODEC_FAILED &&
+                   failure_stop.last_codec_failure && mixed.last_codec_failure &&
+                   failure_stop.codec_status == mixed.last_codec_failure->status &&
+                   failure_stop.last_codec_failure->candidate_index == 0U &&
                    failure_stop.bytes_consumed == 5U && failure_stop.decode_failures == 1U &&
                    failure_stop.observer_callbacks_returned == 1U &&
                    failure_stop.business_callbacks_returned == 0U,

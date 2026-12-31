@@ -178,6 +178,7 @@ class PAE_API DecodedRecordView final {
   std::uint64_t owner_epoch_ = 0U;
   std::uint64_t generation_ = 0U;
 
+  friend class Binding;
   friend class CompleteRecordCodec;
 };
 
@@ -231,6 +232,9 @@ class PAE_API CompleteRecordCodec final {
   std::unique_ptr<Impl> impl_;
   std::uint64_t view_epoch_ = 1U;
 
+  const void* FrozenIdentity() const noexcept;
+  std::size_t PublishedPipeline() const noexcept;
+  friend class Binding;
   friend class DecodedFieldView;
   friend class DecodedRecordView;
   friend class HostEndpoint;

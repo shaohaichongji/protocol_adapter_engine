@@ -16,36 +16,29 @@ Qt Lab 是 PAE 的独立离线观察与交互工具，不进入 PAE Core 依赖�
 | 构建、测试和排错 | [06 构建测试与问题定位](docs/guides/06-构建测试与问题定位.md) |
 | 查契约和验证记录 | [文档入口](docs/README.md) |
 
-## 构建开发树
+## 首次使用：C++20，无需 Qt
 
-在仓库根目录使用当前完整 PAE + Qt Lab preset：
-
-```powershell
-cmake --preset windows-msvc-pae-lab
-cmake --build --preset windows-msvc-pae-lab-debug
-ctest --preset windows-msvc-pae-lab-debug
-
-cmake --build --preset windows-msvc-pae-lab-release
-ctest --preset windows-msvc-pae-lab-release
-```
-
-构建后应从完整部署目录启动 Lab，不要直接运行裸 `bin` 产物：
+在 Windows x64 上使用 MSVC v143（14.44.35207）。如已有打包好的候选，直接从仓库根执行：
 
 ```powershell
-& .\out\build\windows-msvc-pae-lab\out\protocol_lab_ui\Release\pae_protocol_lab_ui.exe
+& ./sdk/candidate/Release/bin/pae_learning_workbench.exe
 ```
 
-具体工具链、目标和故障定位见 [06 构建测试与问题定位](docs/guides/06-构建测试与问题定位.md)。
+若只有源码，打开 [PAE.code-workspace](PAE.code-workspace)，或用支持 VS 18 2026 的 CMake：
 
-## 当前本机交付
+```powershell
+cmake --preset windows-v143-examples
+cmake --build --preset windows-v143-examples-release --target pae_learning_workbench
+& ./build/windows-v143-examples/bin/Release/pae_learning_workbench.exe
+```
 
-以 [本地交付入口](deliverables/README.md) 为准：
+看到 `PAE_LEARNING_WORKBENCH_PASS` 且退出码为 0 后，从 [工作台阅读路线](examples/learning_workbench/docs/阅读路线.md) 追到 [main.cpp](examples/learning_workbench/main.cpp)。接自己的项目看 [SDK 接入](docs/sdk/README.md)；维护者看 [P1～P3 分层、构建与验证](docs/engineering/pae-p123.md)。
 
-- SDK 五包来自 clean `7b4205ea899cf16b9c73ba6ebc4c64382b71dc63`；
-- 首选 Lab 来自 `fe1683c` 加构建时尚未提交的结构化诊断与流式示例打包修补；修补现已提交，但旧二进制未重建，不能标为当前 HEAD 产物；
-- 旧 `98df5e0` SDK/Lab 和 `fa81329/common-release` 仅作历史对照。
+## 本机交付身份
 
-这些都是本机限定试用产物，不代表稳定 ABI、Linux、正式发布、许可闭合、真实协议 Golden、硬件或现场验收。交付二进制被 Git 忽略，普通 clone 不会自动取得。
+- 新工程使用 0.2.0 的 `sdk/candidate/{Release,Debug}` 验收。默认 DLL，YAML 为可选静态附加库；不随 Git 分发。未晋升 `current`。
+- 旧 Qt 5.13 Lab 体验继续使用 [adeae30 原包](deliverables/README.md)。`b12ad80`、`7b4205e` 与 `fe1683c` 是历史对照；旧 DLL、旧头和新库不能混用。
+- 只验证本机匿名合成数据及接口行为；不承诺稳定 ABI、Linux、生产可用性或现场设备验收。
 
 ## 工程边界
 

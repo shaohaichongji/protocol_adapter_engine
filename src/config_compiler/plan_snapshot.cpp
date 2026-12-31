@@ -72,15 +72,12 @@ std::string_view ToString(InputKind value) noexcept {
   switch (value) {
     case InputKind::COMPLETE_RECORD:
       return "complete_record";
-#if defined(PAE_ENABLE_SCHEMA_V09_STREAM_FRAMING)
     case InputKind::STREAM_CHUNK:
       return "stream_chunk";
-#endif
   }
   return "invalid";
 }
 
-#if defined(PAE_ENABLE_SCHEMA_V09_STREAM_FRAMING)
 std::string_view ToString(protocol_plan::FramingStrategy value) noexcept {
   switch (value) {
     case protocol_plan::FramingStrategy::COMPLETE_RECORD:
@@ -91,16 +88,12 @@ std::string_view ToString(protocol_plan::FramingStrategy value) noexcept {
       return "sync_fixed_length";
     case protocol_plan::FramingStrategy::SYNC_LENGTH_FIELD:
       return "sync_length_field";
-#if defined(PAE_ENABLE_SCHEMA_V11_ASCII_STREAM_FRAMING)
     case protocol_plan::FramingStrategy::ASCII_CRLF:
       return "ascii_crlf";
-#endif
   }
   return "invalid";
 }
-#endif
 
-#if defined(PAE_ENABLE_SCHEMA_V09_STREAM_FRAMING) || defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
 void AppendHexBytes(const protocol_plan::FrozenArray<std::uint8_t>& bytes, std::string& output) {
   constexpr char kHex[] = "0123456789ABCDEF";
   output.push_back('"');
@@ -111,7 +104,6 @@ void AppendHexBytes(const protocol_plan::FrozenArray<std::uint8_t>& bytes, std::
   }
   output.push_back('"');
 }
-#endif
 
 std::string_view ToString(MatcherKind value) noexcept {
   switch (value) {
@@ -147,10 +139,8 @@ std::string_view ToString(WireCodec value) noexcept {
       return "bytes";
     case WireCodec::BITFIELD:
       return "bitfield";
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
     case WireCodec::ASCII_TEXT:
       return "ascii_text";
-#endif
   }
   return "invalid";
 }
@@ -177,10 +167,8 @@ std::string_view ToString(EncodeSource value) noexcept {
       return "input";
     case EncodeSource::CONSTANT:
       return "constant";
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
     case EncodeSource::COMPUTED:
       return "computed";
-#endif
   }
   return "invalid";
 }
@@ -232,44 +220,13 @@ std::string MakeDeterministicPlanSnapshot(const PlanBundle& plan) {
   const bool v02 = plan.SchemaVersion() == "0.2";
   const bool v03 = plan.SchemaVersion() == "0.3";
   const bool v04 = plan.SchemaVersion() == "0.4";
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
   const bool v05 = plan.SchemaVersion() == "0.5";
-#if defined(PAE_ENABLE_SCHEMA_V06_CRC_COMPILER)
   const bool v06 = plan.SchemaVersion() == "0.6";
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
   const bool v07 = plan.SchemaVersion() == "0.7";
-#else
-  const bool v07 = false;
-#endif
-#else
-  const bool v06 = false;
-  const bool v07 = false;
-#endif
-#else
-  const bool v05 = false;
-  const bool v06 = false;
-  const bool v07 = false;
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
   const bool v08 = plan.SchemaVersion() == "0.8";
-#else
-  const bool v08 = false;
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V09_STREAM_FRAMING)
   const bool v09 = plan.SchemaVersion() == "0.9";
-#else
-  const bool v09 = false;
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
   const bool v10 = plan.SchemaVersion() == "0.10";
-#else
-  const bool v10 = false;
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V11_ASCII_STREAM_FRAMING)
   const bool v11 = plan.SchemaVersion() == "0.11";
-#else
-  const bool v11 = false;
-#endif
   AppendStringProperty("snapshot_format",
                        v11   ? "pae_plan_bundle_v0.11_ascii_stream_slice"
                        : v10 ? "pae_plan_bundle_v0.10_ascii_text_slice"
@@ -317,7 +274,6 @@ std::string MakeDeterministicPlanSnapshot(const PlanBundle& plan) {
     AppendIntegerProperty("total_integrity_rule_count", requirements.total_integrity_rule_count,
                           output);
   }
-#if defined(PAE_ENABLE_SCHEMA_V09_STREAM_FRAMING)
   if (v09 || v11) {
     output.push_back(',');
     AppendIntegerProperty("max_stream_frame_bytes", requirements.max_stream_frame_bytes, output);
@@ -327,30 +283,22 @@ std::string MakeDeterministicPlanSnapshot(const PlanBundle& plan) {
     AppendIntegerProperty("max_framing_buffer_bytes", requirements.max_framing_buffer_bytes,
                           output);
   }
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
   if (v10 || v11) {
     output.push_back(',');
     AppendIntegerProperty("total_text_segment_count", requirements.total_text_segment_count,
                           output);
   }
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
   if (v05 || v06 || v07 || v08 || v09) {
     output.push_back(',');
     AppendIntegerProperty("total_conversion_count", requirements.total_conversion_count, output);
   }
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
   if (v07 || v08 || v09) {
     output.push_back(',');
     AppendIntegerProperty("total_computed_length_count", requirements.total_computed_length_count,
                           output);
   }
-#endif
   output.push_back('}');
 
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
   if (v05 || v06 || v07 || v08 || v09) {
     output.append(",\"conversions\":[");
     const auto& conversions = plan.Conversions();
@@ -388,7 +336,6 @@ std::string MakeDeterministicPlanSnapshot(const PlanBundle& plan) {
     }
     output.push_back(']');
   }
-#endif
 
   output.append(",\"framing_profiles\":[");
   const auto& framing_profiles = plan.FramingProfiles();
@@ -401,7 +348,6 @@ std::string MakeDeterministicPlanSnapshot(const PlanBundle& plan) {
     AppendStringProperty("id", framing.id, output);
     output.push_back(',');
     AppendStringProperty("input_kind", ToString(framing.input_kind), output);
-#if defined(PAE_ENABLE_SCHEMA_V09_STREAM_FRAMING)
     if ((v09 || v11) && framing.input_kind == InputKind::STREAM_CHUNK) {
       output.push_back(',');
       AppendStringProperty("strategy", ToString(framing.strategy), output);
@@ -410,13 +356,11 @@ std::string MakeDeterministicPlanSnapshot(const PlanBundle& plan) {
         output.push_back(',');
         AppendIntegerProperty("frame_length_bytes", framing.frame_length_bytes, output);
       }
-#if defined(PAE_ENABLE_SCHEMA_V11_ASCII_STREAM_FRAMING)
       if (v11 && framing.strategy == protocol_plan::FramingStrategy::ASCII_CRLF) {
         output.append(",\"terminator_text\":\"\\r\\n\"");
         output.push_back(',');
         AppendIntegerProperty("maximum_frame_length", framing.maximum_frame_length, output);
       } else
-#endif
           if (!framing.sync_bytes.empty()) {
         output.append(",\"sync_bytes\":");
         AppendHexBytes(framing.sync_bytes, output);
@@ -435,7 +379,6 @@ std::string MakeDeterministicPlanSnapshot(const PlanBundle& plan) {
         AppendIntegerProperty("maximum_frame_length", framing.maximum_frame_length, output);
       }
     }
-#endif
     output.push_back('}');
   }
   output.push_back(']');
@@ -478,7 +421,6 @@ std::string MakeDeterministicPlanSnapshot(const PlanBundle& plan) {
     AppendStringProperty("direction_id", message.direction_id, output);
     output.push_back(',');
     AppendIntegerProperty("frame_length_bytes", message.frame_length_bytes, output);
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
     if (v10 || v11) {
       const auto& execution = plan.MessageExecutionPlans()[message_index];
       const auto append_action =
@@ -522,8 +464,6 @@ std::string MakeDeterministicPlanSnapshot(const PlanBundle& plan) {
       append_action("text_decode", execution.text_decode);
       append_action("text_encode", execution.text_encode);
     }
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
     if (v08 || v09) {
       output.append(",\"bounded_payload\":");
       if (!message.bounded_payload.has_value()) {
@@ -547,7 +487,6 @@ std::string MakeDeterministicPlanSnapshot(const PlanBundle& plan) {
         output.push_back('}');
       }
     }
-#endif
 
     output.append(",\"matchers\":[");
     for (std::size_t matcher_index = 0U; matcher_index < message.matchers.size(); ++matcher_index) {
@@ -600,11 +539,7 @@ std::string MakeDeterministicPlanSnapshot(const PlanBundle& plan) {
         output.push_back('{');
         AppendStringProperty(
             "algorithm",
-#if defined(PAE_ENABLE_SCHEMA_V06_CRC_COMPILER)
             message.integrity->algorithm == protocol_plan::IntegrityAlgorithm::CRC ? "crc" : "sum8",
-#else
-            "sum8",
-#endif
             output);
         output.push_back(',');
         AppendIntegerProperty("range_offset", message.integrity->range_offset, output);
@@ -612,15 +547,12 @@ std::string MakeDeterministicPlanSnapshot(const PlanBundle& plan) {
         AppendIntegerProperty("range_length", message.integrity->range_length, output);
         output.push_back(',');
         AppendIntegerProperty("storage_offset", message.integrity->storage_offset, output);
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
         if (v08 || v09) {
           output.append(",\"range_ends_at_payload\":");
           output.append(message.integrity->range_ends_at_payload ? "true" : "false");
           output.append(",\"storage_at_payload_end\":");
           output.append(message.integrity->storage_at_payload_end ? "true" : "false");
         }
-#endif
-#if defined(PAE_ENABLE_SCHEMA_V06_CRC_COMPILER)
         if (message.integrity->algorithm == protocol_plan::IntegrityAlgorithm::CRC) {
           output.push_back(',');
           AppendIntegerProperty("crc_width", message.integrity->crc_width, output);
@@ -638,12 +570,10 @@ std::string MakeDeterministicPlanSnapshot(const PlanBundle& plan) {
           AppendStringProperty("storage_byte_order",
                                ToString(message.integrity->storage_byte_order), output);
         }
-#endif
         output.push_back('}');
       }
     }
 
-#if defined(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
     if (v07 || v08 || v09) {
       output.append(",\"computed_length\":");
       if (!message.computed_length.has_value()) {
@@ -661,9 +591,7 @@ std::string MakeDeterministicPlanSnapshot(const PlanBundle& plan) {
         output.push_back(',');
         std::string_view scope =
             computed.scope == protocol_plan::ComputedLengthScope::FRAME ? "frame" : "region";
-#if defined(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
         if (computed.scope == protocol_plan::ComputedLengthScope::PAYLOAD) scope = "payload";
-#endif
         AppendStringProperty("scope", scope, output);
         output.push_back(',');
         AppendIntegerProperty("range_offset", computed.range_offset, output);
@@ -674,7 +602,6 @@ std::string MakeDeterministicPlanSnapshot(const PlanBundle& plan) {
         output.push_back('}');
       }
     }
-#endif
 
     output.append(",\"fields\":[");
     for (std::size_t field_index = 0U; field_index < message.fields.size(); ++field_index) {
@@ -696,7 +623,6 @@ std::string MakeDeterministicPlanSnapshot(const PlanBundle& plan) {
         output.push_back(',');
         AppendIntegerProperty("bit_width", field.bit_width, output);
       }
-#if defined(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
       else if (field.wire_codec == WireCodec::ASCII_TEXT) {
         AppendIntegerProperty("min_byte_length", field.text_min_length, output);
         output.push_back(',');
@@ -706,7 +632,6 @@ std::string MakeDeterministicPlanSnapshot(const PlanBundle& plan) {
         output.push_back(',');
         AppendIntegerProperty("allowed_ascii_high", field.allowed_ascii_high, output);
       }
-#endif
       else {
         AppendIntegerProperty("byte_offset", field.byte_offset, output);
         output.push_back(',');
@@ -716,13 +641,11 @@ std::string MakeDeterministicPlanSnapshot(const PlanBundle& plan) {
       }
       output.push_back(',');
       AppendStringProperty("encode_source", ToString(field.encode_source), output);
-#if defined(PAE_ENABLE_SCHEMA_V05_COMPILER)
       if ((v05 || v06 || v07 || v08 || v09) &&
           field.conversion_index != (std::numeric_limits<std::size_t>::max)()) {
         output.push_back(',');
         AppendIntegerProperty("conversion_index", field.conversion_index, output);
       }
-#endif
       if (field.constant_value.has_value()) {
         output.push_back(',');
         AppendIntegerProperty("constant_value", *field.constant_value, output);

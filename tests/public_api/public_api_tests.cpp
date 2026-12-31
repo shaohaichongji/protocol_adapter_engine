@@ -137,7 +137,7 @@ int main(int argc, char** argv) {
     return runner.Finish();
   }
 
-  runner.Check(pae::kPublicApiVersion == "0.experimental.1" &&
+  runner.Check(pae::kPublicApiVersion == "0.2.0" &&
                    pae::IsSchemaVersionSupported("0.1") && pae::IsSchemaVersionSupported("0.11") &&
                    !pae::IsSchemaVersionSupported("0.12"),
                "version_contract", "public API or supported schema query differs");

@@ -32,7 +32,7 @@ if(PAE_LIBRARY_KIND STREQUAL "SHARED")
         PROPERTIES
             IMPORTED_CONFIGURATIONS "${_pae_imported_configurations}"
             INTERFACE_INCLUDE_DIRECTORIES "${PACKAGE_PREFIX_DIR}/@CMAKE_INSTALL_INCLUDEDIR@"
-            INTERFACE_COMPILE_FEATURES cxx_std_17
+            INTERFACE_COMPILE_FEATURES cxx_std_20
     )
     foreach(_pae_consumer_configuration IN LISTS _pae_imported_configurations)
         string(TOUPPER "${_pae_consumer_configuration}" _pae_consumer_configuration_upper)
@@ -68,7 +68,7 @@ else()
         PROPERTIES
             IMPORTED_CONFIGURATIONS "${_pae_imported_configurations}"
             INTERFACE_INCLUDE_DIRECTORIES "${PACKAGE_PREFIX_DIR}/@CMAKE_INSTALL_INCLUDEDIR@"
-            INTERFACE_COMPILE_FEATURES cxx_std_17
+            INTERFACE_COMPILE_FEATURES cxx_std_20
             INTERFACE_COMPILE_DEFINITIONS PAE_STATIC_DEFINE=1
             INTERFACE_LINK_LIBRARIES "${_pae_internal_dir}/@CMAKE_STATIC_LIBRARY_PREFIX@pae_config_compiler@CMAKE_STATIC_LIBRARY_SUFFIX@;${_pae_internal_dir}/@CMAKE_STATIC_LIBRARY_PREFIX@pae_protocol_core_slice@CMAKE_STATIC_LIBRARY_SUFFIX@;${_pae_internal_dir}/@CMAKE_STATIC_LIBRARY_PREFIX@pae_protocol_framing@CMAKE_STATIC_LIBRARY_SUFFIX@;${_pae_internal_dir}/@CMAKE_STATIC_LIBRARY_PREFIX@pae_protocol_plan@CMAKE_STATIC_LIBRARY_SUFFIX@;${_pae_internal_dir}/@CMAKE_STATIC_LIBRARY_PREFIX@pae_yyjson_vendor@CMAKE_STATIC_LIBRARY_SUFFIX@"
     )
@@ -96,9 +96,10 @@ if(PAE_yaml_frontend_FOUND)
     set_target_properties(
         PAE::yaml_frontend
         PROPERTIES
+            INTERFACE_LINK_LIBRARIES "PAE::pae"
             IMPORTED_CONFIGURATIONS "${_pae_imported_configurations}"
             INTERFACE_INCLUDE_DIRECTORIES "${PACKAGE_PREFIX_DIR}/@CMAKE_INSTALL_INCLUDEDIR@"
-            INTERFACE_COMPILE_FEATURES cxx_std_17
+            INTERFACE_COMPILE_FEATURES cxx_std_20
     )
     foreach(_pae_consumer_configuration IN LISTS _pae_imported_configurations)
         string(TOUPPER "${_pae_consumer_configuration}" _pae_consumer_configuration_upper)

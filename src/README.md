@@ -1,7 +1,7 @@
 # Source layout
 
 本目录保存 PAE（Protocol Adapter Engine，协议适配引擎）的内部实现，以及面向
-`include/pae/` 公开头的薄适配层。推荐先阅读 [`../include/README.md`](../include/README.md)
+`include/pae/` 公开头的薄适配层。新版先沿 [工作台](../examples/learning_workbench/README.md) → `public_api/binding.cpp` → `public_api/codec.cpp` → `protocol_core/` 追踪完整记录。再阅读 [`../include/README.md`](../include/README.md)
 确认公开消费边界，再按所关心的能力进入本目录；仓库内部 target、头文件和命名空间不属于稳定公共 API。
 
 ## 目录职责
@@ -12,8 +12,8 @@
 - `protocol_core/`：按冻结 Plan 执行 `COMPLETE_RECORD` Decode/Encode；不读取 JSON，
   不负责通信、线程、设备生命周期或 UI。
 - `protocol_framing/`：依据切帧契约从输入流形成候选记录；候选形成不等于 Codec 或业务成功。
-- `host_endpoint/`：提供内部 Host 绑定和调用边界；不默认拥有 Socket、串口、重试或业务路由。
-- `public_api/`：实现 `include/pae/` 声明的 experimental `0.x` C++17 facade，并由单一公开
+- `host_endpoint/`：保留给旧 Lab/内部测试，提供内部 Host 绑定和调用边界；不默认拥有 Socket、串口、重试或业务路由。
+- `public_api/`：实现 `include/pae/` 声明的 实验性 `0.2.0` C++20 接口，并由单一公开
   CMake target `PAE::pae` 承载。当前已实现配置编译、通用及消费准备 metadata、
   `COMPLETE_RECORD` Decode/Encode、有界 `STREAM_CHUNK` Framing，以及应用无关的同步 Host 组合层；
   内部 Plan、映射和 workspace 不暴露给消费者。

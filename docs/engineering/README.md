@@ -4,12 +4,14 @@
 
 ## 1. 先按目的选择入口
 
-当前（2026-09-27）：[开发者上手打磨](developer-onboarding-polish-plan-20260926.md) 已限定收尾，
+当前（2026-12-31）：[PAE P1～P3 独立候选](pae-p123.md)，C++20/v143，保留旧 Lab。以下为此前阶段记录。
+
+历史（2026-09-27）：[开发者上手打磨](developer-onboarding-polish-plan-20260926.md) 已限定收尾，
 文档、接入审计及示例修复已回收，两个执行任务停止。JSON/YAML 嵌入宿主 Release 各 2/2 通过；
 累计 14 文件待提交授权。API、旧 SDK 与 Lab 部署未改，不新增人工门槛。
 以下为此前交付过程。
 
-最新：YAML SDK/Lab 累计变更已提交 `b12ad80`，未由总控推送；
+此前：YAML SDK/Lab 累计变更已提交 `b12ad80`，未由总控推送；
 [同基线交付计划](yaml-clean-delivery-plan-20260926.md) 的构建与归集已完成限定复核。
 用户确认 static Release JSON/YAML 正常解析通过、Lab 已关闭，见
 [人工记录](yaml-clean-delivery-validation-20260926.md)。配置错误诊断等未测项保留；

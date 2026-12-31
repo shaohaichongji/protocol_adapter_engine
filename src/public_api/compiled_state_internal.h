@@ -9,6 +9,11 @@
 
 namespace pae::public_api_internal {
 
+// 查询 ASCII 模板与二进制布局必须使用同一条消息表示判断。
+inline bool IsAsciiMessage(const protocol_plan::MessageExecutionPlan& message) noexcept {
+  return message.text_decode.has_value() || message.text_encode.has_value();
+}
+
 class CompiledState final {
  public:
   explicit CompiledState(config_compiler::CompiledProtocolArtifacts artifacts) noexcept

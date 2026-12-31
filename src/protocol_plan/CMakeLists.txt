@@ -4,6 +4,9 @@ add_library(
         plan_bundle.cpp
         plan_bundle.h
         plan_builder.cpp
+        plan_preparation_internal.h
+        plan_validation.cpp
+        plan_layout.cpp
         plan_builder.h
         decimal_conversion_internal.cpp
         decimal_conversion_internal.h
@@ -27,30 +30,17 @@ target_link_libraries(
         pae::project_options
 )
 
-target_compile_features(pae_protocol_plan PUBLIC cxx_std_17)
+target_compile_features(pae_protocol_plan PUBLIC cxx_std_${CMAKE_CXX_STANDARD})
 
-if(PAE_ENABLE_SCHEMA_V05_COMPILER)
-    target_compile_definitions(pae_protocol_plan PUBLIC PAE_ENABLE_SCHEMA_V05_COMPILER=1)
-endif()
-if(PAE_ENABLE_SCHEMA_V06_CRC_COMPILER)
-    target_compile_definitions(pae_protocol_plan PUBLIC PAE_ENABLE_SCHEMA_V06_CRC_COMPILER=1)
-endif()
-if(PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER)
-    target_compile_definitions(pae_protocol_plan PUBLIC PAE_ENABLE_SCHEMA_V07_LENGTH_COMPILER=1)
-endif()
-if(PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER)
-    target_compile_definitions(pae_protocol_plan PUBLIC PAE_ENABLE_SCHEMA_V08_VARIABLE_COMPILER=1)
-endif()
-if(PAE_ENABLE_SCHEMA_V09_STREAM_FRAMING)
-    target_compile_definitions(pae_protocol_plan PUBLIC PAE_ENABLE_SCHEMA_V09_STREAM_FRAMING=1)
-endif()
-if(PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC)
-    target_compile_definitions(pae_protocol_plan PUBLIC PAE_ENABLE_SCHEMA_V10_ASCII_TEXT_CODEC=1)
-endif()
-if(PAE_ENABLE_SCHEMA_V11_ASCII_STREAM_FRAMING)
-    target_compile_definitions(
-        pae_protocol_plan PUBLIC PAE_ENABLE_SCHEMA_V11_ASCII_STREAM_FRAMING=1
-    )
+# 正式编译器总是完整支持 0.1～0.11。只有旧工具与原契约测试仍按宏选择用例。
+if(PAE_BUILD_TESTING OR pae_legacy OR PAE_BUILD_TOOLS)
+    foreach(feature IN ITEMS V05_COMPILER V06_CRC_COMPILER V07_LENGTH_COMPILER
+            V08_VARIABLE_COMPILER V09_STREAM_FRAMING V10_ASCII_TEXT_CODEC
+            V11_ASCII_STREAM_FRAMING)
+        if(PAE_ENABLE_SCHEMA_${feature})
+            target_compile_definitions(pae_protocol_plan INTERFACE "PAE_ENABLE_SCHEMA_${feature}=1")
+        endif()
+    endforeach()
 endif()
 
 set_target_properties(

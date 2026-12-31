@@ -13,17 +13,24 @@ else()
     set(PAE_SDK_LIBRARY_KIND STATIC)
 endif()
 
-if(PAE_BUILD_YAML_FRONTEND)
+if(PAE_ENABLE_YAML)
     if(NOT TARGET pae_yaml_frontend)
         message(FATAL_ERROR "YAML SDK component requires pae_yaml_frontend")
     endif()
     set(PAE_SDK_HAS_YAML_FRONTEND ON)
+    install(
+        DIRECTORY "${PROJECT_SOURCE_DIR}/examples/learning_workbench"
+        DESTINATION "examples"
+        FILES_MATCHING PATTERN "CMakeLists.txt" PATTERN "*.cpp" PATTERN "*.h"
+                       PATTERN "*.yaml" PATTERN "*.json" PATTERN "*.md" PATTERN "*.hex"
+    )
     install(
         TARGETS pae_yaml_frontend
         ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}/pae/addons"
     )
     install(
         FILES "${PROJECT_SOURCE_DIR}/src/config_frontend_yaml/public/pae/yaml_frontend.h"
+              "${PROJECT_SOURCE_DIR}/src/config_frontend_yaml/public/pae/protocol_loader.h"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/pae"
     )
     install(
@@ -124,7 +131,7 @@ endforeach()
 write_basic_package_version_file(
     "${PROJECT_BINARY_DIR}/sdk/PAEConfigVersion.cmake"
     VERSION "${PROJECT_VERSION}"
-    COMPATIBILITY SameMajorVersion
+    COMPATIBILITY SameMinorVersion
 )
 install(
     FILES "${PROJECT_BINARY_DIR}/sdk/PAEConfigVersion.cmake"
